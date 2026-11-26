@@ -1,0 +1,196 @@
+// Tests for src/engine.js. Run with: npm test   (uses Node's built-in test runner, no installs)
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const FS = require('../src/engine.js');
+
+const KEYS = ['advanced', 'intermediate', 'beginner'];
+// Overall score bands for the synthetic samples. Current values: 98 / 63 / 24.
+const BANDS = { advanced: [90, 100], intermediate: [50, 75], beginner: [10, 35] };
+
+// ---------------------------------------------------------------- helpers
+const run = (frames, opts) => FS.analyze(frames, opts);
+const sample = (key, opts) => FS.makeSample(key, opts).frames;
+const byKey = (res) => Object.fromEntries(res.checks.map((c) => [c.key, c.score]));
+const phaseIdx = (res) => Object.fromEntries(res.phases.map((p) => [p.key, p.i]));
+
+// MediaPipe names points by body side (left wrist = 15). Swapping every left/right
+// pair turns a right-hander into a left-hander with the same 2D picture.
+const LR_PAIRS = [[1, 4], [2, 5], [3, 6], [7, 8], [9, 10], [11, 12], [13, 14], [15, 16], [17, 18],
+  [19, 20], [21, 22], [23, 24], [25, 26], [27, 28], [29, 30], [31, 32]];
+function toLefty(frames) {
+  return frames.map((f) => {
+    const lm = f.lm.slice();
+    for (const [a, b] of LR_PAIRS) { lm[a] = f.lm[b]; lm[b] = f.lm[a]; }
+    return { ...f, lm };
+  });
+}
+const dropFrames = (frames, isDropped) => frames.map((f, i) => (isDropped(i) ? { t: f.t, lm: null } : f));
+
+function assertClose(actual, expected, tol, what) {
+  assert.ok(Math.abs(actual - expected) <= tol, `${what}: got ${actual}, expected ${expected} ± ${tol}`);
+}
+function assertPhaseOrder(res) {
+  const p = phaseIdx(res);
+  assert.ok(p.ready <= p.toss, `toss (${p.toss}) before ready`);
+  assert.ok(p.toss < p.trophy, `trophy (${p.trophy}) not after toss (${p.toss})`);
+  assert.ok(p.trophy < p.drop, `drop (${p.drop}) not after trophy (${p.trophy})`);
+  assert.ok(p.drop < p.contact, `contact (${p.contact}) not after drop (${p.drop})`);
+  assert.ok(p.contact < p.finish, `finish (${p.finish}) not after contact (${p.contact})`);
+}
+function assertWellFormed(res) {
+  assert.equal(res.ok, true, `analysis failed: ${res.message}`);
+  assert.equal(res.checks.length, 6);
+  for (const c of res.checks) {
+    assert.ok(Number.isInteger(c.score) && c.score >= 0 && c.score <= 100, `${c.key} score ${c.score} out of 0..100`);
+    assert.ok(['great', 'good', 'focus'].includes(c.status));
+  }
+  assert.ok(res.overall >= 0 && res.overall <= 100);
+  assert.ok(res.focus.length <= 2, 'more than two tips');
+  for (const v of Object.values(res.metrics)) assert.ok(Number.isFinite(v), 'a metric is NaN or infinite');
+  assertPhaseOrder(res);
+}
+
+const clean = Object.fromEntries(KEYS.map((k) => [k, run(sample(k))]));
+
+// ---------------------------------------------------------------- samples
+test('sample serves score inside their bands', () => {
+  for (const k of KEYS) {
+    assertWellFormed(clean[k]);
+    const [lo, hi] = BANDS[k];
+    assert.ok(clean[k].overall >= lo && clean[k].overall <= hi, `${k}: overall ${clean[k].overall} not in ${lo}..${hi}`);
+  }
+});
+
+test('samples are ordered advanced > intermediate > beginner, with clear gaps', () => {
+  assert.ok(clean.advanced.overall - clean.intermediate.overall >= 20);
+  assert.ok(clean.intermediate.overall - clean.beginner.overall >= 20);
+});
+
+test('knee, reach and leg-drive checks each rank the samples correctly', () => {
+  for (const key of ['knees', 'reach', 'legs']) {
+    const [a, i, b] = KEYS.map((k) => byKey(clean[k])[key]);
+    assert.ok(a > i && i > b, `${key}: advanced ${a}, intermediate ${i}, beginner ${b}`);
+  }
+});
+
+test('advanced sample gets no "work on it" tips; beginner gets two, toss/trophy first', () => {
+  assert.ok(clean.advanced.checks.every((c) => c.status !== 'focus'));
+  const tips = clean.beginner.focus.map((c) => c.key);
+  assert.equal(tips.length, 2);
+  // Coaching order is toss → trophy → knees → reach → legs → finish, among "focus" checks.
+  const order = ['toss', 'trophy', 'knees', 'reach', 'legs', 'finish'];
+  assert.ok(order.indexOf(tips[0]) < order.indexOf(tips[1]), `tips out of order: ${tips}`);
+});
+
+test('every tip and drill is short enough to read on a phone', () => {
+  for (const c of clean.beginner.checks) {
+    assert.ok(c.tip.split(/\s+/).length <= 30, `${c.key} tip is ${c.tip.split(/\s+/).length} words`);
+    assert.ok(c.drill.split(/\s+/).length <= 35, `${c.key} drill is ${c.drill.split(/\s+/).length} words`);
+  }
+});
+
+test('sample generator is deterministic for a given seed', () => {
+  assert.deepEqual(sample('intermediate', { seed: 11 }), sample('intermediate', { seed: 11 }));
+});
+
+// ---------------------------------------------------------------- handedness & direction
+for (const k of KEYS) {
+  test(`${k}: mirrored clip (facing the other way) scores the same`, () => {
+    const res = run(sample(k, { mirror: true }));
+    assertWellFormed(res);
+    assert.equal(res.hand, 'right');
+    assert.equal(res.facing, -clean[k].facing);
+    assertClose(res.overall, clean[k].overall, 3, 'overall');
+  });
+
+  test(`${k}: left-handed clip is detected and scores the same`, () => {
+    for (const mirror of [false, true]) {
+      const res = run(toLefty(sample(k, { mirror })));
+      assertWellFormed(res);
+      assert.equal(res.hand, 'left', `mirror=${mirror}`);
+      assertClose(res.overall, clean[k].overall, 3, `overall (mirror=${mirror})`);
+    }
+  });
+}
+
+test('hand override is respected', () => {
+  assert.equal(run(sample('intermediate'), { hand: 'left' }).hand, 'left');
+  assert.equal(run(toLefty(sample('intermediate')), { hand: 'right' }).hand, 'right');
+  assert.equal(run(toLefty(sample('intermediate')), { hand: 'auto' }).hand, 'left');
+});
+
+// ---------------------------------------------------------------- dropped frames
+for (const k of KEYS) {
+  test(`${k}: survives every 5th frame missing`, () => {
+    const res = run(dropFrames(sample(k), (i) => i % 5 === 2));
+    assertWellFormed(res);
+    assertClose(res.overall, clean[k].overall, 6, 'overall');
+  });
+
+  test(`${k}: survives a 0.2 s gap right at the trophy`, () => {
+    const tr = phaseIdx(clean[k]).trophy;
+    const res = run(dropFrames(sample(k), (i) => i >= tr - 3 && i < tr + 3));
+    assertWellFormed(res);
+    assertClose(res.overall, clean[k].overall, 8, 'overall');
+  });
+
+  test(`${k}: survives missing frames at the start and end`, () => {
+    const n = sample(k).length;
+    const res = run(dropFrames(sample(k), (i) => i < 4 || i >= n - 4));
+    assertWellFormed(res);
+    assertClose(res.overall, clean[k].overall, 6, 'overall');
+  });
+}
+
+// ---------------------------------------------------------------- noise
+// Default sample noise is 0.002 frame heights. 0.006 is about 6 px of jitter on a 1080p frame.
+for (const k of KEYS) {
+  test(`${k}: noisy landmarks move the score by less than 10 points`, () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const res = run(sample(k, { noise: 0.006, seed }));
+      assertWellFormed(res);
+      assertClose(res.overall, clean[k].overall, 10, `overall (seed ${seed})`);
+    }
+  });
+}
+
+test('noise never reorders the three samples', () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const [a, i, b] = KEYS.map((k) => run(sample(k, { noise: 0.008, seed })).overall);
+    assert.ok(a > i && i > b, `seed ${seed}: ${a} / ${i} / ${b}`);
+  }
+});
+
+// ---------------------------------------------------------------- frame rate
+for (const k of KEYS) {
+  test(`${k}: 60 fps scores within 10 points of 30 fps`, () => {
+    const res = run(sample(k, { fps: 60 }));
+    assertWellFormed(res);
+    assertClose(res.overall, clean[k].overall, 10, 'overall');
+  });
+}
+
+test('low frame rate and poor visibility add a warning', () => {
+  assert.equal(clean.intermediate.warnings.length, 0);
+  assert.ok(run(sample('intermediate', { fps: 15 })).warnings.some((w) => /frame rate/.test(w)));
+  const dim = sample('intermediate').map((f) => ({ ...f, lm: f.lm.map((p) => ({ ...p, v: 0.3 })) }));
+  assert.ok(run(dim).warnings.some((w) => /hard to see/.test(w)));
+});
+
+// ---------------------------------------------------------------- bad input
+test('bad clips fail with a kid-readable message instead of crashing', () => {
+  const s = sample('intermediate');
+  const cases = {
+    empty: [[], 'too-short'],
+    'no person found': [s.map((f) => ({ t: f.t, lm: null })), 'too-short'],
+    'under a second': [s.slice(0, 15), 'too-short'],
+    'player too small / cut off': [s.map((f) => ({ ...f, lm: f.lm.map((p) => ({ ...p, x: p.x * 0.2, y: p.y * 0.12 })) })), 'no-body'],
+  };
+  for (const [name, [frames, reason]] of Object.entries(cases)) {
+    const res = run(frames);
+    assert.equal(res.ok, false, name);
+    assert.equal(res.reason, reason, name);
+    assert.ok(typeof res.message === 'string' && res.message.length > 10, `${name}: no message`);
+  }
+});

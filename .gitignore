@@ -1,0 +1,26 @@
+# Kids' clips need signed parent consent and must never be committed.
+# Pro footage is for private testing only.
+*.mp4
+*.mov
+*.m4v
+*.avi
+*.webm
+*.MOV
+*.MP4
+data/private/
+clips/
+
+# Datasets are downloaded, not committed
+data/thetis/
+data/raw/
+
+# Local / generated
+node_modules/
+__pycache__/
+.venv/
+*.pyc
+.DS_Store
+Thumbs.db
+
+# Private notes for Claude Code
+CLAUDE.local.md

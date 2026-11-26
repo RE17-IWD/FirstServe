@@ -1,0 +1,390 @@
+/* ==========================================================================
+   First Serve — analysis engine
+   Pure functions, no DOM. Works on MediaPipe Pose (33-landmark) sequences.
+
+   Frame format:  { t: seconds, lm: [ {x, y, v} x 33 ] | null }
+     x, y are in "frame-height units": y in 0..1 (down), x in 0..aspect.
+     (MediaPipe gives x,y in 0..1 of width/height; multiply x by W/H so
+      angles are not distorted by the video's aspect ratio.)
+   ========================================================================== */
+(function (root) {
+  'use strict';
+
+  // MediaPipe landmark indices
+  const L = {
+    nose: 0, lSh: 11, rSh: 12, lEl: 13, rEl: 14, lWr: 15, rWr: 16,
+    lHip: 23, rHip: 24, lKn: 25, rKn: 26, lAn: 27, rAn: 28,
+  };
+
+  /* ---------------------------------------------------------------- math */
+  const deg = (r) => (r * 180) / Math.PI;
+  const rad = (d) => (d * Math.PI) / 180;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const mid = (p, q) => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, v: Math.min(p.v, q.v) });
+  const dist = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+  // interior angle at b (degrees, 0..180)
+  function angle3(a, b, c) {
+    const v1x = a.x - b.x, v1y = a.y - b.y, v2x = c.x - b.x, v2y = c.y - b.y;
+    const d = Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y) || 1e-9;
+    return deg(Math.acos(clamp((v1x * v2x + v1y * v2y) / d, -1, 1)));
+  }
+  // angle of vector p->q away from straight up (0 = up, 90 = sideways, 180 = down)
+  function fromVertical(p, q) {
+    return deg(Math.acos(clamp((p.y - q.y) / (dist(p, q) || 1e-9), -1, 1)));
+  }
+  function median(arr) {
+    const s = arr.filter(Number.isFinite).sort((a, b) => a - b);
+    if (!s.length) return NaN;
+    const m = s.length >> 1;
+    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+  }
+  // linear ramp → 0..100
+  function ramp(v, bad, good) {
+    if (!Number.isFinite(v)) return 0;
+    return Math.round(clamp((v - bad) / (good - bad), 0, 1) * 100);
+  }
+
+  /* ------------------------------------------------------- preprocessing */
+  // Fill missing frames by linear interpolation, then smooth (centered moving avg)
+  function prepare(frames, win = 2) {
+    const n = frames.length;
+    const ok = frames.map((f) => !!(f.lm && f.lm.length >= 29));
+    const okIdx = ok.map((o, i) => (o ? i : -1)).filter((i) => i >= 0);
+    if (okIdx.length < 5) return null;
+    const filled = frames.map((f, i) => {
+      if (ok[i]) return f.lm;
+      let a = okIdx.filter((j) => j < i).pop();
+      let b = okIdx.find((j) => j > i);
+      if (a === undefined) a = b;
+      if (b === undefined) b = a;
+      const k = a === b ? 0 : (i - a) / (b - a);
+      return frames[a].lm.map((p, j) => {
+        const q = frames[b].lm[j];
+        return { x: lerp(p.x, q.x, k), y: lerp(p.y, q.y, k), v: Math.min(p.v ?? 1, q.v ?? 1) * 0.5 };
+      });
+    });
+    const out = filled.map((lm, i) => {
+      const lo = Math.max(0, i - win), hi = Math.min(n - 1, i + win);
+      return lm.map((_, j) => {
+        let sx = 0, sy = 0, sv = 0, c = 0;
+        for (let k = lo; k <= hi; k++) { const p = filled[k][j]; sx += p.x; sy += p.y; sv += p.v ?? 1; c++; }
+        return { x: sx / c, y: sy / c, v: sv / c };
+      });
+    });
+    return out.map((lm, i) => ({ t: frames[i].t, lm }));
+  }
+
+  /* ------------------------------------------------------------ analysis */
+  function argBy(lo, hi, fn, better) {
+    let best = -1, bv = null;
+    for (let i = Math.max(0, lo); i <= hi; i++) {
+      const v = fn(i);
+      if (!Number.isFinite(v)) continue;
+      if (best < 0 || better(v, bv)) { best = i; bv = v; }
+    }
+    return best;
+  }
+  const argMin = (lo, hi, fn) => argBy(lo, hi, fn, (a, b) => a < b);
+  const argMax = (lo, hi, fn) => argBy(lo, hi, fn, (a, b) => a > b);
+
+  function sideMap(hand) {
+    // right-hander: hits with right arm, tosses with left, left foot in front
+    return hand === 'left'
+      ? { hSh: L.lSh, hEl: L.lEl, hWr: L.lWr, tSh: L.rSh, tEl: L.rEl, tWr: L.rWr, fHip: L.rHip, fKn: L.rKn, fAn: L.rAn }
+      : { hSh: L.rSh, hEl: L.rEl, hWr: L.rWr, tSh: L.lSh, tEl: L.lEl, tWr: L.lWr, fHip: L.lHip, fKn: L.lKn, fAn: L.lAn };
+  }
+
+  function analyze(rawFrames, opts = {}) {
+    const frames = prepare(rawFrames);
+    if (!frames || frames.length < 20) {
+      return { ok: false, reason: 'too-short', message: 'We need at least a second of video with the player in view.' };
+    }
+    const n = frames.length;
+    const dt = (frames[n - 1].t - frames[0].t) / (n - 1);
+    const idx = (sec) => Math.max(1, Math.round(sec / dt));
+    const P = (i, j) => frames[i].lm[j];
+
+    // visibility check (MediaPipe visibility; demo data is 1)
+    const keyJ = [L.lSh, L.rSh, L.lWr, L.rWr, L.lHip, L.rHip, L.lAn, L.rAn];
+    const vis = median(frames.map((f) => median(keyJ.map((j) => f.lm[j].v ?? 1))));
+
+    // handedness: the hitting wrist peaks later than the toss wrist
+    let hand = opts.hand;
+    if (!hand || hand === 'auto') {
+      const pr = argMin(0, n - 1, (i) => P(i, L.rWr).y);
+      const pl = argMin(0, n - 1, (i) => P(i, L.lWr).y);
+      hand = pr >= pl ? 'right' : 'left';
+    }
+    const S = sideMap(hand);
+
+    // body scale H ≈ standing height (nose→ankles × 1.07), from the calmest early frames
+    const early = Math.max(5, Math.round(n * 0.25));
+    const H = median(frames.slice(0, early).map((f) => (mid(f.lm[L.lAn], f.lm[L.rAn]).y - f.lm[L.nose].y) * 1.07));
+    if (!(H > 0.15)) return { ok: false, reason: 'no-body', message: 'The whole body needs to be in the picture, head to feet.' };
+    const hipY = (i) => mid(P(i, L.lHip), P(i, L.rHip)).y;
+    const groundY = median(frames.slice(0, early).map((f) => Math.max(f.lm[L.lAn].y, f.lm[L.rAn].y)));
+
+    // ---- phases
+    const tossPeakAll = argMin(0, n - 1, (i) => P(i, S.tWr).y);
+    let contact = argMin(tossPeakAll, n - 1, (i) => P(i, S.hWr).y);
+    if (contact < 0) contact = argMin(0, n - 1, (i) => P(i, S.hWr).y);
+    // Trophy = deepest knee bend before contact (the biomechanics definition: max knee flexion,
+    // racket arm loaded). If the player barely bends, fall back to the highest point of the toss arm.
+    const standEarly = median(frames.slice(0, Math.max(3, Math.round(n * 0.15))).map((_, i) => hipY(i)));
+    let trophy = argMax(contact - idx(1.0), contact - idx(0.1), hipY);
+    if (trophy < 0 || (hipY(trophy) - standEarly) / H < 0.025) trophy = argMin(contact - idx(1.3), contact - idx(0.08), (i) => P(i, S.tWr).y);
+    if (trophy < 0 || contact - trophy < 3) {
+      return { ok: false, reason: 'no-serve', message: "We couldn't find a full serve motion. Make sure the toss and the hit are both in the clip." };
+    }
+    const toss = argMax(trophy - idx(1.4), trophy, (i) => P(i, S.tWr).y);           // arm lowest before lifting
+    const drop = argMax(trophy + 1, contact - 1, (i) => P(i, S.hWr).y - P(i, S.hSh).y); // racket hand lowest behind
+    const finish = argMax(contact + 1, Math.min(n - 1, contact + idx(1.0)), (i) => P(i, S.hWr).y);
+    const lowHip = argMax(trophy - idx(0.3), Math.min(contact - 1, trophy + idx(0.3)), hipY);
+    const standHip = median(frames.slice(0, Math.max(3, toss + 1)).map((_, i) => hipY(i)));
+
+    const phases = [
+      { key: 'ready', label: 'Ready', i: 0 },
+      { key: 'toss', label: 'Toss', i: Math.max(0, toss) },
+      { key: 'trophy', label: 'Trophy', i: trophy },
+      { key: 'drop', label: 'Drop', i: drop > 0 ? drop : Math.round((trophy + contact) / 2) },
+      { key: 'contact', label: 'Contact', i: contact },
+      { key: 'finish', label: 'Finish', i: finish > 0 ? finish : Math.min(n - 1, contact + idx(0.4)) },
+    ].map((p) => ({ ...p, t: frames[p.i].t }));
+
+    // ---- measurements
+    const m = {};
+    m.hipDrop = (hipY(lowHip) - standHip) / H;
+    m.kneeAngle = angle3(P(lowHip, S.fHip), P(lowHip, S.fKn), P(lowHip, S.fAn));
+    m.tossElbow = angle3(P(trophy, S.tSh), P(trophy, S.tEl), P(trophy, S.tWr));
+    m.tossLean = fromVertical(P(trophy, S.tSh), P(trophy, S.tWr));
+    m.trophyElbowHeight = (P(trophy, S.hSh).y - P(trophy, S.hEl).y) / H;   // + = elbow above shoulder
+    m.trophyElbowAngle = angle3(P(trophy, S.hSh), P(trophy, S.hEl), P(trophy, S.hWr));
+    const tsh = P(trophy, S.tSh), hsh = P(trophy, S.hSh);
+    m.shoulderTilt = deg(Math.atan2(hsh.y - tsh.y, Math.abs(tsh.x - hsh.x) || 1e-9)); // + = toss shoulder higher
+    m.reach = (groundY - P(contact, S.hWr).y) / H;                           // wrist height in body heights
+    m.contactElbow = angle3(P(contact, S.hSh), P(contact, S.hEl), P(contact, S.hWr));
+    // Estimated ball-contact height: wrist + ~0.29 H of racket along the forearm line
+    // (a 27" racket meets the ball ~50 cm from the hand ≈ 0.29 × a 1.7 m player).
+    {
+      const e = P(contact, S.hEl), w = P(contact, S.hWr), d = dist(e, w) || 1e-9;
+      m.impactHeight = (groundY - (w.y + ((w.y - e.y) / d) * 0.29 * H)) / H;
+    }
+    m.legDrive = (hipY(lowHip) - hipY(contact)) / H;
+    const fin = phases[5].i;
+    m.finishDrop = (P(fin, S.hWr).y - hipY(fin)) / H;                        // + = racket hand below hips
+    m.trophyToContact = frames[contact].t - frames[trophy].t;
+    m.tossToContact = frames[contact].t - frames[Math.max(0, toss)].t;
+    const facing = tsh.x > hsh.x ? 1 : -1;                                   // +1: hitting toward image right
+
+    // ---- checks (scores 0..100)
+    const pct = (v) => Math.round(v * 100);
+    const checks = [
+      {
+        key: 'knees', name: 'Knee bend', phase: 'trophy',
+        // Pros: front knee flexion 64.5 ± 9.7° at trophy (Jacquier-Bret & Gorce 2024) → ~115° inside angle
+        score: Math.round(0.5 * ramp(m.hipDrop, 0.02, 0.07) + 0.5 * ramp(-m.kneeAngle, -165, -125)),
+        detail: `Front knee ${Math.round(m.kneeAngle)}° · hips dropped ${pct(Math.max(0, m.hipDrop))}% of your height`,
+        pro: 'Pros: about 115° (180° is a straight leg)',
+        tip: "Bend your knees as you toss, like you're getting ready to jump up and touch a basketball hoop.",
+        drill: 'Trophy freeze: toss, bend, and hold that pose for 3 seconds before you swing. Do 5 in a row.',
+      },
+      {
+        key: 'toss', name: 'Toss arm', phase: 'trophy',
+        score: Math.round(0.5 * ramp(m.tossElbow, 125, 160) + 0.5 * ramp(-m.tossLean, -55, -20)),
+        detail: `Arm ${Math.round(m.tossElbow)}° straight · ${Math.round(m.tossLean)}° from vertical`,
+        pro: 'Pros: arm nearly straight (160°+), pointing up at the ball',
+        tip: 'Lift the ball with a straight arm, like an elevator going straight up. Let go when your hand passes your head.',
+        drill: 'Bucket toss: put your racket on the court in front of your front foot. Toss 10 balls and try to land them on the strings.',
+      },
+      {
+        key: 'trophy', name: 'Trophy pose', phase: 'trophy',
+        // Pros: trunk lateral inclination 25.0 ± 7.1° at trophy
+        score: Math.round(0.4 * ramp(m.trophyElbowHeight, -0.14, -0.01) + 0.25 * (100 - ramp(Math.abs(m.trophyElbowAngle - 95), 25, 65)) + 0.35 * ramp(m.shoulderTilt, 5, 22)),
+        detail: `Elbow ${m.trophyElbowHeight >= -0.02 ? 'at shoulder height' : 'below shoulder'} · shoulders tilted ${Math.round(m.shoulderTilt)}°`,
+        pro: 'Pros: elbow at shoulder height, shoulders tilted about 25°',
+        tip: 'Lift your hitting elbow up to shoulder height and tip your shoulders so the tossing side is higher, like holding up a trophy.',
+        drill: 'Mirror trophies: 10 slow shadow serves in front of a mirror or window, stopping at the trophy pose each time.',
+      },
+      {
+        key: 'reach', name: 'Reach at contact', phase: 'contact',
+        // Pros: elbow flexion 30.1 ± 15.9° at impact (→ ~150° inside angle); impact ≈ 1.5 × body height
+        score: Math.round(0.5 * ramp(m.impactHeight, 1.22, 1.45) + 0.5 * ramp(m.contactElbow, 120, 150)),
+        detail: `Ball met at about ${m.impactHeight.toFixed(2)}× your height · arm ${Math.round(m.contactElbow)}°`,
+        pro: 'Pros: about 1.5× their height, arm about 150°',
+        tip: 'Hit the ball at the highest point you can reach, with your arm almost straight. Think: high-five the sky.',
+        drill: 'Fence reach: stand next to the fence, swing up and tap the highest spot you can. Mark it with tape and try to beat it.',
+      },
+      {
+        key: 'legs', name: 'Leg drive', phase: 'contact',
+        score: ramp(m.legDrive, 0.03, 0.14),
+        detail: `Hips rose ${pct(Math.max(0, m.legDrive))}% of your height from the bend to the hit`,
+        pro: 'Pros: push up so hard both feet leave the court',
+        tip: 'Push up off the ground into the ball. It is fine if your feet leave the court.',
+        drill: 'Jump and reach: from the trophy pose, jump straight up and reach high with your hitting hand. 8 reps.',
+      },
+      {
+        key: 'finish', name: 'Follow-through', phase: 'finish',
+        score: ramp(m.finishDrop, -0.32, 0.02),
+        detail: m.finishDrop >= 0 ? 'Racket hand finished below your hips' : `Racket hand stopped ${pct(-m.finishDrop)}% of your height above your hips`,
+        pro: 'Pros: racket finishes low, past the opposite hip',
+        tip: "Don't stop the racket after you hit. Let it swing all the way down past your opposite hip.",
+        drill: 'Swing to the pocket: 10 shadow serves where your racket finishes next to your opposite pocket.',
+      },
+    ].map((c) => ({ ...c, status: c.score >= 80 ? 'great' : c.score >= 55 ? 'good' : 'focus' }));
+
+    const overall = Math.round(checks.reduce((s, c) => s + c.score, 0) / checks.length);
+    const sorted = [...checks].sort((a, b) => a.score - b.score);
+    // Coaching order: fix fundamentals (toss, trophy) before power (legs, finish)
+    const PRIORITY = ['toss', 'trophy', 'knees', 'reach', 'legs', 'finish'];
+    const needWork = checks.filter((c) => c.status === 'focus').sort((a, b) => PRIORITY.indexOf(a.key) - PRIORITY.indexOf(b.key));
+    const focusList = needWork.length ? needWork : sorted.filter((c) => c.status === 'good');
+    const warnings = [];
+    if (vis < 0.6) warnings.push('Parts of the body were hard to see. Better light and the whole body in frame will make results more accurate.');
+    if (dt > 1 / 20) warnings.push('The video has a low frame rate, so fast moments like contact may be missed.');
+
+    return {
+      ok: true, hand, facing, H, groundY, frames, phases, metrics: m, checks, overall,
+      focus: focusList.slice(0, 2),
+      strength: sorted[sorted.length - 1].score >= 55 ? sorted[sorted.length - 1] : null,
+      warnings,
+    };
+  }
+
+  /* ======================================================================
+     Sample serves (demos + tests)
+     A 2D body posed by keyframes based on published serve kinematics
+     (Kovacs & Ellenbecker 8-stage model; Jacquier-Bret & Gorce 2024 meta-
+     analysis: front knee ~115° at trophy, trunk lean ~25°, elbow ~150° and
+     ball ~1.5× height at impact). Body segment lengths follow standard
+     anthropometric ratios. Filmed from the side, net to the right, 4:3.
+     Output uses the same 33-landmark format MediaPipe produces, plus the
+     racket angle and ball position for drawing.
+     ====================================================================== */
+  const ASPECT = 4 / 3;
+  const SEG = { thigh: 0.245, shin: 0.246, ankle: 0.039, trunk: 0.288, neck: 0.10, up: 0.186, fore: 0.146,
+    shW: 0.095, hipW: 0.05, foot: 0.13, racket: 0.40, sweet: 0.29 };
+  const G = 9.81 / 1.7; // gravity in body-heights / s² for a 1.7 m player
+
+  //            t     px    drop  lift  trunk tilt   tU    tF    hU    hF    rk    ffx   bfx  bfLift
+  const KF_ADV = [
+    [0.00, -0.03, 0.00, 0.00,   0,   0,  165,  95,  178, 100,   80, 0.14, -0.16, 0.00], // start: ball on strings
+    [0.35, -0.06, 0.01, 0.00,  -3,   2,  178, 175,  186, 188,  200, 0.14, -0.16, 0.00], // arms down together
+    [0.80,  0.00, 0.05, 0.00, -10,  16,   35,  32,  248, 232,  245, 0.14, -0.10, 0.00], // release: toss arm rising
+    [1.10,  0.05, 0.09, 0.00, -16,  22,    8,   4,  254, 342,  332, 0.14, -0.05, 0.02], // trophy
+    [1.36,  0.08, 0.04, 0.01,  -6,  20,   60, 110,  332, 195,  176, 0.14, -0.04, 0.03], // racket low point
+    [1.48,  0.13, 0.00, 0.10,  16, -30,  150, 125,  364, 380,  380, 0.15, -0.02, 0.05], // contact (airborne)
+    [1.66,  0.20, 0.00, 0.05,  30, -22,  170, 150,  450, 470,  500, 0.19,  0.00, 0.08], // deceleration
+    [1.98,  0.28, 0.06, 0.00,  36, -10,  172, 160,  498, 522,  528, 0.30,  0.04, 0.24], // finish: land on front foot
+    [2.60,  0.29, 0.03, 0.00,  24,  -6,  176, 170,  504, 528,  534, 0.30,  0.06, 0.10],
+  ];
+  const KF_BEG = [
+    [0.00, -0.03, 0.00, 0.00,   0,   0,  165,  95,  178, 100,   80, 0.14, -0.16, 0.00],
+    [0.35, -0.05, 0.00, 0.00,  -1,   1,  176, 172,  184, 186,  196, 0.14, -0.16, 0.00],
+    [0.70, -0.03, 0.01, 0.00,  -2,   4,   75,  40,  220, 250,  262, 0.14, -0.16, 0.00], // bent-arm toss
+    [0.95, -0.02, 0.02, 0.00,  -3,   6,   30, -15,  212, 332,  300, 0.14, -0.16, 0.00], // low elbow, "waiter's tray"
+    [1.10, -0.01, 0.01, 0.00,  -1,   4,   70, 100,  288, 262,  236, 0.14, -0.16, 0.00], // little racket drop
+    [1.25,  0.01, 0.00, 0.00,   3,  -6,  125, 150,  336, 400,  410, 0.14, -0.15, 0.00], // contact: bent arm, low
+    [1.42,  0.02, 0.00, 0.00,   8,  -6,  150, 160,  398, 440,  462, 0.14, -0.15, 0.00],
+    [1.70,  0.03, 0.00, 0.00,   9,  -5,  165, 165,  418, 462,  472, 0.14, -0.15, 0.00], // stops in front of chest
+    [2.20,  0.03, 0.00, 0.00,   6,  -3,  172, 170,  424, 468,  476, 0.14, -0.15, 0.00],
+  ];
+  function blendKF(a, b, k) { return a.map((row, i) => row.map((v, j) => lerp(v, b[i][j], k))); }
+
+  const SAMPLES = {
+    advanced: { label: 'Advanced junior', kf: KF_ADV, tContact: 1.48, apexAbove: 0.10 },
+    intermediate: { label: 'Intermediate', kf: blendKF(KF_ADV, KF_BEG, 0.6), tContact: 1.48 * 0.4 + 1.25 * 0.6, apexAbove: 0.07 },
+    beginner: { label: 'Beginner', kf: KF_BEG, tContact: 1.25, apexAbove: 0.04 },
+  };
+
+  function seeded(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+  function gauss(rnd) { return Math.sqrt(-2 * Math.log(rnd() + 1e-9)) * Math.cos(2 * Math.PI * rnd()); }
+
+  // smooth piecewise interpolation (cubic Hermite with Catmull-Rom tangents)
+  function sampleKF(kf, t) {
+    let i = 0;
+    while (i < kf.length - 2 && t > kf[i + 1][0]) i++;
+    const p1 = kf[i], p2 = kf[i + 1], p0 = kf[Math.max(0, i - 1)], p3 = kf[Math.min(kf.length - 1, i + 2)];
+    const k = clamp((t - p1[0]) / (p2[0] - p1[0]), 0, 1);
+    const h00 = 2 * k ** 3 - 3 * k ** 2 + 1, h10 = k ** 3 - 2 * k ** 2 + k, h01 = -2 * k ** 3 + 3 * k ** 2, h11 = k ** 3 - k ** 2;
+    const dt = p2[0] - p1[0];
+    return p1.map((v, j) => {
+      if (j === 0) return t;
+      const m1 = ((p2[j] - p0[j]) / (p2[0] - p0[0] || 1)) * dt * 0.5;
+      const m2 = ((p3[j] - p1[j]) / (p3[0] - p1[0] || 1)) * dt * 0.5;
+      return h00 * v + h10 * m1 + h01 * p2[j] + h11 * m2;
+    });
+  }
+
+  // Pose in body-height units: x toward the net, h = height above court
+  function poseH(p) {
+    const [, px, drop, lift, trunk, tilt, tU, tF, hU, hF, rk, ffx, bfx, bfLift] = p;
+    const dirP = (b, len, a) => ({ x: b.x + len * Math.sin(rad(a)), h: b.h + len * Math.cos(rad(a)) });
+    const fA = { x: ffx, h: SEG.ankle + lift };
+    const bA = { x: bfx, h: SEG.ankle + lift + bfLift };
+    const hipC = { x: px, h: SEG.ankle + (SEG.thigh + SEG.shin) * 0.985 - drop + lift };
+    const hipF = { x: hipC.x + SEG.hipW, h: hipC.h }, hipB = { x: hipC.x - SEG.hipW, h: hipC.h };
+    function knee(hip, ank) { // two-bone IK; knee bends toward the net
+      const dx = ank.x - hip.x, dh = ank.h - hip.h, d = Math.min(Math.hypot(dx, dh), SEG.thigh + SEG.shin - 1e-4);
+      const a = Math.acos(clamp((SEG.thigh ** 2 + d * d - SEG.shin ** 2) / (2 * SEG.thigh * d), -1, 1));
+      const base = Math.atan2(dh, dx), ang = base + a;
+      return { x: hip.x + SEG.thigh * Math.cos(ang), h: hip.h + SEG.thigh * Math.sin(ang) };
+    }
+    const fK = knee(hipF, fA), bK = knee(hipB, bA);
+    const shC = dirP(hipC, SEG.trunk, trunk);
+    const tr = rad(tilt);
+    const shF = { x: shC.x + SEG.shW * Math.cos(tr), h: shC.h + SEG.shW * Math.sin(tr) };
+    const shB = { x: shC.x - SEG.shW * Math.cos(tr), h: shC.h - SEG.shW * Math.sin(tr) };
+    const tE = dirP(shF, SEG.up, tU), tW = dirP(tE, SEG.fore, tF);
+    const hE = dirP(shB, SEG.up, hU), hW = dirP(hE, SEG.fore, hF);
+    const nose = dirP(shC, SEG.neck, trunk * 0.6);
+    const toe = (a, lifted) => ({ x: a.x + SEG.foot * (lifted ? 0.8 : 1), h: a.h - SEG.ankle + (lifted ? 0.03 : 0.012) });
+    const heel = (a) => ({ x: a.x - 0.03, h: a.h - SEG.ankle + 0.012 });
+    return { nose, shF, shB, tE, tW, hE, hW, hipF, hipB, fK, bK, fA, bA, fT: toe(fA, lift > 0.02), bT: toe(bA, bfLift + lift > 0.02), fH: heel(fA), bH: heel(bA), rk };
+  }
+
+  function makeSample(key, opts = {}) {
+    const s = SAMPLES[key];
+    const fps = opts.fps || 30, noise = opts.noise ?? 0.002, S = 0.52, ground = 0.94, X0 = ASPECT * 0.42;
+    const rnd = seeded(opts.seed || 7);
+    const kf = s.kf, dur = kf[kf.length - 1][0];
+    const toF = (q) => ({ x: X0 + q.x * S, y: ground - q.h * S });
+    const poses = [];
+    for (let i = 0; i * (1 / fps) <= dur + 1e-9; i++) poses.push(poseH(sampleKF(kf, i / fps)));
+    const n = poses.length;
+    // racket sweet spot (body-height units)
+    const sweet = (p) => ({ x: p.hW.x + SEG.sweet * Math.sin(rad(p.rk)), h: p.hW.h + SEG.sweet * Math.cos(rad(p.rk)) });
+    // ball: a real toss under gravity that peaks above contact and meets the strings at contact
+    const iC = Math.round(s.tContact * fps), C = sweet(poses[iC]);
+    const hA = C.h + s.apexAbove, tA = s.tContact - Math.sqrt((2 * s.apexAbove) / G);
+    const hBall = (t) => hA - 0.5 * G * (t - tA) ** 2;
+    let iR = iC;
+    for (let i = Math.round(tA * fps); i > 0; i--) { if (poses[i].tW.h + 0.03 >= hBall(i / fps)) { iR = i; break; } }
+    const R = { x: poses[iR].tW.x, h: poses[iR].tW.h + 0.03 };
+    const ballAt = (i) => {
+      const t = i / fps;
+      if (i <= iR) return { x: poses[i].tW.x + 0.01, h: poses[i].tW.h + 0.03 };
+      if (i <= iC) { const k = (t - iR / fps) / (s.tContact - iR / fps); return { x: lerp(R.x, C.x, k), h: hBall(t) }; }
+      const dtc = t - s.tContact; return { x: C.x + 9 * dtc, h: C.h - 2 * dtc - 0.5 * G * dtc * dtc };
+    };
+    const frames = poses.map((p, i) => {
+      const pts = new Array(33).fill(null);
+      const put = (j, q) => { const f = toF(q); pts[j] = { x: f.x, y: f.y, v: 1 }; };
+      put(L.nose, p.nose); put(L.lSh, p.shF); put(L.rSh, p.shB); put(L.lEl, p.tE); put(L.rEl, p.hE); put(L.lWr, p.tW); put(L.rWr, p.hW);
+      put(L.lHip, p.hipF); put(L.rHip, p.hipB); put(L.lKn, p.fK); put(L.rKn, p.bK); put(L.lAn, p.fA); put(L.rAn, p.bA);
+      put(29, p.fH); put(30, p.bH); put(31, p.fT); put(32, p.bT);
+      for (let j = 1; j <= 10; j++) put(j, { x: p.nose.x + (j % 2 ? -0.012 : 0.012), h: p.nose.h + (j < 9 ? 0.015 : -0.02) });
+      [[17, 15], [19, 15], [21, 15], [18, 16], [20, 16], [22, 16]].forEach(([j, w]) => { pts[j] = { ...pts[w] }; });
+      const ball = toF(ballAt(i));
+      let rk = p.rk;
+      if (opts.mirror) { pts.forEach((q) => { q.x = ASPECT - q.x; }); ball.x = ASPECT - ball.x; rk = -rk; }
+      pts.forEach((q) => { q.x += gauss(rnd) * noise; q.y += gauss(rnd) * noise; });
+      return { t: i / fps, lm: pts, racket: rk, ball };
+    });
+    return { kind: 'sample', key, label: s.label, aspect: ASPECT, frames, duration: dur, bodyScale: S, ground };
+  }
+
+  const api = { L, analyze, prepare, makeSample, SAMPLES, angle3, fromVertical, mid, ASPECT, SEG };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.FirstServe = api;
+})(typeof window !== 'undefined' ? window : globalThis);
