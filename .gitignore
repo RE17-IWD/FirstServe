@@ -24,3 +24,8 @@ Thumbs.db
 
 # Private notes for Claude Code
 CLAUDE.local.md
+
+# Local tool output
+data/tmp/
+models/
+results/private/

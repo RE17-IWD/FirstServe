@@ -849,6 +849,61 @@ header.top { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; p
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <script>
+/* ==========================================================================
+   First Serve — video → body points (browser, MediaPipe Tasks Vision)
+   Shared by the app and tools/parity.html. pipeline/extract.py copies these
+   settings so offline results match; change both together.
+   ========================================================================== */
+(function (root) {
+  'use strict';
+  const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+  const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task';
+  const SAMPLE_FPS = 30, MAX_SECONDS = 12, MIN_CONFIDENCE = 0.5;
+  const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
+
+  // The library and wasm files are loaded once. The landmarker itself is made fresh for every
+  // video: in VIDEO mode MediaPipe needs timestamps that only go up and it tracks the pose from
+  // frame to frame, so reusing one across clips would break on the second clip.
+  let lib = null, delegateOk = null;
+  async function getLandmarker(opts = {}) {
+    if (!lib) {
+      const vision = await timeout(import(MP + '/vision_bundle.mjs'), 15000);
+      const files = await timeout(vision.FilesetResolver.forVisionTasks(MP + '/wasm'), 20000);
+      lib = { vision, files };
+    }
+    const make = (delegate) => lib.vision.PoseLandmarker.createFromOptions(lib.files, {
+      baseOptions: { modelAssetPath: opts.model || MODEL, delegate }, runningMode: 'VIDEO', numPoses: 1,
+      minPoseDetectionConfidence: MIN_CONFIDENCE, minTrackingConfidence: MIN_CONFIDENCE,
+    });
+    const want = opts.delegate || delegateOk;
+    if (want) return timeout(make(want), 30000);
+    try { const l = await timeout(make('GPU'), 30000); delegateOk = 'GPU'; return l; }
+    catch (e) { const l = await timeout(make('CPU'), 30000); delegateOk = 'CPU'; return l; }
+  }
+
+  const seekVideo = (v, t) => new Promise((res) => { const h = () => { v.removeEventListener('seeked', h); res(); }; v.addEventListener('seeked', h); v.currentTime = t; });
+
+  // Samples the video on a fixed 30 fps grid by seeking, and runs the pose model on each frame.
+  // Returns { aspect, duration, frames: [{ t, lm: [{x, y, v}] | null }] } with x scaled by width/height.
+  async function extractFrames(video, lmk, onProgress) {
+    const aspect = video.videoWidth / video.videoHeight, dur = Math.min(video.duration, MAX_SECONDS);
+    const frames = [];
+    for (let t = 0; t < dur; t += 1 / SAMPLE_FPS) {
+      await seekVideo(video, t);
+      const r = lmk.detectForVideo(video, Math.round(t * 1000) + 1);
+      const p = r.landmarks && r.landmarks[0];
+      frames.push({ t, lm: p ? p.map((q) => ({ x: q.x * aspect, y: q.y, v: q.visibility ?? 1 })) : null });
+      if (onProgress && frames.length % 5 === 0) onProgress(frames.length, Math.ceil(dur * SAMPLE_FPS), t / dur);
+    }
+    return { aspect, duration: dur, frames };
+  }
+
+  const api = { MP, MODEL, SAMPLE_FPS, MAX_SECONDS, getLandmarker, extractFrames, seekVideo };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.FSPose = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script>
 (function () {
   'use strict';
   const FS = window.FirstServe, D = window.FSDraw, L = FS.L;
@@ -857,7 +912,7 @@ header.top { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; p
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const FONT = '"Atkinson Hyperlegible", system-ui, sans-serif';
 
-  const state = { clip: null, res: null, t: 0, playing: false, speed: 0.5, hold: 0, last: 0, landmarker: null };
+  const state = { clip: null, res: null, t: 0, playing: false, speed: 0.5, hold: 0, last: 0 };
   const REF = { clip: FS.makeSample('advanced', { noise: 0 }) };
   REF.res = FS.analyze(REF.clip.frames);
 
@@ -1119,22 +1174,8 @@ header.top { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; p
   $('hand').onchange = () => { if (state.clip) { const t = curTime(); load(state.clip); seek(t); } };
 
   /* ------------------------------------------------- video → landmarks */
-  const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
-  const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task';
-  const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
-
-  async function getLandmarker() {
-    if (state.landmarker) return state.landmarker;
-    const vision = await timeout(import(MP + '/vision_bundle.mjs'), 15000);
-    const files = await timeout(vision.FilesetResolver.forVisionTasks(MP + '/wasm'), 20000);
-    const make = (delegate) => vision.PoseLandmarker.createFromOptions(files, {
-      baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: 'VIDEO', numPoses: 1,
-      minPoseDetectionConfidence: 0.5, minTrackingConfidence: 0.5,
-    });
-    try { state.landmarker = await timeout(make('GPU'), 30000); }
-    catch (e) { state.landmarker = await timeout(make('CPU'), 30000); }
-    return state.landmarker;
-  }
+  // The pose model code lives in pose.js (shared with tools/parity.html).
+  const Pose = window.FSPose;
 
   function overlay(title, text, progress, actions) {
     $('overlay').classList.add('show');
@@ -1146,13 +1187,11 @@ header.top { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; p
   }
   function hideOverlay() { $('overlay').classList.remove('show'); }
 
-  const seekVideo = (v, t) => new Promise((res) => { const h = () => { v.removeEventListener('seeked', h); res(); }; v.addEventListener('seeked', h); v.currentTime = t; });
-
   async function processVideo(file) {
     setPlaying(false);
     overlay('Loading the pose model', 'This runs on your device. Your video is not uploaded anywhere.', 0.02);
     let lmk;
-    try { lmk = await getLandmarker(); }
+    try { lmk = await Pose.getLandmarker(); }
     catch (e) {
       overlay("Video analysis couldn't start",
         'This preview window blocks the pose model download. Open First Serve from its own web address to analyze real videos. You can still explore the sample serves.',
@@ -1163,19 +1202,14 @@ header.top { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; p
     v.muted = true; v.playsInline = true; v.preload = 'auto'; v.loop = true;
     v.src = URL.createObjectURL(file);
     await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = rej; }).catch(() => null);
-    if (!v.videoWidth) { overlay("That video didn't open", 'Try an .mp4 or .mov file recorded on a phone.', null, [['OK', hideOverlay]]); return; }
-    const aspect = v.videoWidth / v.videoHeight, dur = Math.min(v.duration, 12), fps = 30;
-    const frames = [];
-    for (let t = 0; t < dur; t += 1 / fps) {
-      await seekVideo(v, t);
-      const r = lmk.detectForVideo(v, Math.round(t * 1000) + 1);
-      const p = r.landmarks && r.landmarks[0];
-      frames.push({ t, lm: p ? p.map((q) => ({ x: q.x * aspect, y: q.y, v: q.visibility ?? 1 })) : null });
-      if (frames.length % 5 === 0) overlay('Finding body points', `Frame ${frames.length} of ${Math.ceil(dur * fps)}. This runs on your device.`, t / dur);
-    }
+    if (!v.videoWidth) { lmk.close(); overlay("That video didn't open", 'Try an .mp4 or .mov file recorded on a phone.', null, [['OK', hideOverlay]]); return; }
+    let out;
+    try {
+      out = await Pose.extractFrames(v, lmk, (k, n, p) => overlay('Finding body points', `Frame ${k} of ${n}. This runs on your device.`, p));
+    } finally { lmk.close(); }
     hideOverlay();
-    await seekVideo(v, 0);
-    load({ kind: 'video', label: file.name, aspect, frames, duration: dur, video: v });
+    await Pose.seekVideo(v, 0);
+    load({ kind: 'video', label: file.name, aspect: out.aspect, frames: out.frames, duration: out.duration, video: v });
   }
 
   $('file').onchange = (e) => { const f = e.target.files[0]; if (f) processVideo(f); e.target.value = ''; };

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pose Parity Check</title>
+<style>
+  :root { --bg: #f3f5f8; --ink: #142133; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #0f1622; --ink: #e8edf4; } }
+  :root[data-theme="dark"] { --bg: #0f1622; --ink: #e8edf4; }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<!-- Dev tool: runs the app's own pose code (src/pose.js) on a video served by tools/devserver.js and
+     saves the landmarks in extract.py's JSON format, so the two can be compared.
+     ?video=/data/tmp/synthetic/intermediate_30fps.mp4&delegate=CPU&out=parity/intermediate_30fps.json -->
+<p id="status">Loading…</p>
+<script src="../src/pose.js"></script>
+<script>
+(async function () {
+  const q = new URLSearchParams(location.search);
+  const src = q.get('video'), delegate = q.get('delegate') || undefined;
+  const name = src.split('/').pop().replace(/\.[^.]+$/, '');
+  const out = q.get('out') || `parity/${name}.json`;
+  const say = (s) => (document.getElementById('status').textContent = s);
+  const P = window.FSPose;
+  say('Loading model…');
+  const lmk = await P.getLandmarker({ delegate });
+  const v = document.createElement('video');
+  v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = src;
+  await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error('video failed to load')); });
+  const t0 = performance.now();
+  const r = await P.extractFrames(v, lmk, (k, n) => say(`Frame ${k} of ${n}`));
+  lmk.close();
+  const round = (x, d) => +x.toFixed(d);
+  const doc = {
+    format: 'first-serve-landmarks/1', source: src.split('/').pop(),
+    video: { width: v.videoWidth, height: v.videoHeight, duration: v.duration },
+    aspect: round(r.aspect, 6), sample_fps: P.SAMPLE_FPS,
+    model: { name: 'pose_landmarker_full', url: P.MODEL, mediapipe: P.MP.split('@').pop(), runtime: 'browser', delegate: delegate || 'auto' },
+    frames: r.frames.map((f) => ({ t: round(f.t, 6), lm: f.lm && f.lm.map((p) => ({ x: round(p.x, 5), y: round(p.y, 5), v: round(p.v, 3) })) })),
+  };
+  const s = await fetch('/save/' + out, { method: 'POST', body: JSON.stringify(doc) });
+  if (!s.ok) throw new Error('save failed ' + s.status);
+  const found = doc.frames.filter((f) => f.lm).length;
+  say(`DONE ${out}: pose in ${found}/${doc.frames.length} frames, ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+  window.parityDone = { out, found, frames: doc.frames.length };
+})().catch((e) => { document.getElementById('status').textContent = 'ERROR ' + e.message; window.parityDone = { error: e.message }; });
+</script>
+</body>
+</html>

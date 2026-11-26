@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Render Sample Frames</title>
+<style>
+  :root { --bg: #f3f5f8; --ink: #142133; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #0f1622; --ink: #e8edf4; } }
+  :root[data-theme="dark"] { --bg: #0f1622; --ink: #e8edf4; }
+  body { margin: 0; padding: 16px; background: var(--bg); color: var(--ink); font: 15px/1.4 system-ui, sans-serif; }
+  canvas { max-width: 100%; height: auto; display: block; margin-top: 8px; }
+</style>
+</head>
+<body>
+<!-- Dev tool: renders a synthetic sample serve to PNG frames and saves them through tools/devserver.js.
+     ?key=intermediate&fps=30&h=720&mirror=0   →  data/tmp/synthetic/<name>/frame_00000.png ...
+     Then pipeline/frames_to_video.py turns the frames into an .mp4. -->
+<p id="status">Rendering…</p>
+<canvas id="cv"></canvas>
+<script src="../src/engine.js"></script>
+<script src="../src/render.js"></script>
+<script>
+(async function () {
+  const q = new URLSearchParams(location.search);
+  const key = q.get('key') || 'intermediate', fps = +(q.get('fps') || 30), H = +(q.get('h') || 720);
+  const mirror = q.get('mirror') === '1', zoom = +(q.get('zoom') || 1);
+  const name = q.get('name') || `${key}_${fps}fps${mirror ? '_mirror' : ''}${zoom !== 1 ? '_z' + zoom : ''}`;
+  const FS = window.FirstServe, D = window.FSDraw;
+  const clip = FS.makeSample(key, { fps, mirror, noise: 0 });
+  const res = FS.analyze(clip.frames);
+  const W = Math.round(H * clip.aspect / 2) * 2;
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  cv.width = W; cv.height = H;
+  // zoom < 1 makes the player smaller (camera farther away), centred on the same feet position.
+  const s = H * zoom, f0 = clip.frames[0].lm, feetX = (f0[27].x + f0[28].x) / 2;
+  const v = { x: W / 2 - feetX * s + (feetX * H - W / 2) * zoom, y: H * clip.ground * (1 - zoom), s };
+  const rect = { x: 0, y: 0, w: W, h: H };
+  for (let i = 0; i < clip.frames.length; i++) {
+    const f = clip.frames[i];
+    ctx.clearRect(0, 0, W, H);
+    D.court(ctx, rect, { groundPx: v.y + clip.ground * v.s, feetX: v.x + feetX * v.s, facing: res.facing });
+    D.body(ctx, v, f, { racket: f.racket, bodyScale: clip.bodyScale, groundPx: v.y + clip.ground * v.s, hand: 'right' });
+    D.ball(ctx, v, f.ball, v.s * clip.bodyScale);
+    const blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
+    const r = await fetch(`/save/synthetic/${name}/frame_${String(i).padStart(5, '0')}.png`, { method: 'POST', body: blob });
+    if (!r.ok) throw new Error('save failed: ' + r.status);
+    document.getElementById('status').textContent = `${name}: frame ${i + 1} of ${clip.frames.length}`;
+  }
+  document.getElementById('status').textContent = `DONE ${name} ${clip.frames.length} frames at ${fps} fps, ${W}x${H}`;
+  window.renderDone = { name, frames: clip.frames.length, fps, W, H };
+})().catch((e) => { document.getElementById('status').textContent = 'ERROR ' + e.message; window.renderDone = { error: e.message }; });
+</script>
+</body>
+</html>

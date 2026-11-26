@@ -14,25 +14,47 @@ npm run serve
 
 Then open <http://localhost:8000/first-serve.html>. The sample serves work anywhere. Real-video analysis downloads the pose model, so it needs a web server (it does not work if you open the file directly from disk).
 
-You need Node 18 or newer. `npm run serve` also needs Python 3 for the local web server.
+You need Node 18 or newer.
 
 ## Develop
 
 | Command | What it does |
 |---|---|
 | `npm run build` | Inlines `src/*.js` into `src/app.html` and writes `first-serve.html` |
-| `npm test` | Runs the engine and build tests (Node's built-in test runner, nothing to install) |
+| `npm test` | Runs the engine, build and scoring tests (Node's built-in test runner, nothing to install) |
+| `npm run serve` | Builds, then serves the repo on <http://localhost:8000> (`tools/devserver.js`, local only) |
 
 Edit the files in `src/`, then rebuild. Do not edit `first-serve.html` by hand, because the next build overwrites it.
 
 ```
 src/engine.js    analysis: cleanup, phases, six checks, tips, sample-serve generator (Node + browser)
 src/render.js    canvas drawing: court, figure, racket, ball, body-point overlay
-src/app.js       UI: playback, timeline, compare modes, results, MediaPipe video pipeline
+src/pose.js      video -> body points with MediaPipe (shared by the app and tools/parity.html)
+src/app.js       UI: playback, timeline, compare modes, results
 src/app.html     page template and styles
 build.js         makes the single-file first-serve.html
-test/            node:test suites
+pipeline/        offline scoring of many videos (see below)
+tools/           dev server and browser test pages
+test/            node:test suites, plus test_extract.py
 ```
+
+## Offline pipeline
+
+Scores a folder of videos with the same model and engine as the app, for validation.
+
+```sh
+conda create -n firstserve -c conda-forge --override-channels python=3.12 pip
+conda activate firstserve
+pip install -r pipeline/requirements.txt
+
+python pipeline/extract.py videos/ -j 4          # -> data/landmarks/**/*.json
+node pipeline/score.js data/landmarks -o results/scores.csv
+```
+
+- `extract.py` runs MediaPipe Pose 0.10.14 (`pose_landmarker_full`), exactly like the browser: the same 30 fps sampling grid, 12 s cap, timestamps and confidence settings. It downloads the model to `models/` on first run. Folders are searched recursively and the output keeps the same layout. Videos that already have JSON are skipped unless you pass `--overwrite`.
+- `score.js` writes one CSV row per clip: the overall score, six check scores, phase times and frame numbers, every raw metric, the two tips the app would show, and warnings. `--hand right|left` skips handedness detection.
+- `compare.js a.json b.json` measures how far two landmark files of the same video differ (used for the browser/Python parity check).
+- Landmark JSON from real kids' clips counts as personal data. `data/` is gitignored, so keep it there.
 
 ## The six checks
 
@@ -55,4 +77,4 @@ The cutoffs come from the Jacquier-Bret & Gorce (2024) meta-analysis of serve ki
 
 ## Status
 
-v0.2 prototype. See `CLAUDE.md` for the roadmap: offline Python pipeline, THETIS validation, calibration, hosting, and coach features.
+v0.2 prototype with an offline scoring pipeline. See `CLAUDE.md` for the roadmap: THETIS validation, calibration, hosting, and coach features.

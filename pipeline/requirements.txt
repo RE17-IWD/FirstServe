@@ -1,0 +1,8 @@
+# Offline pipeline. Needs Python 3.9-3.12: mediapipe 0.10.14 (the version the browser uses)
+# has no wheels for 3.13+.
+#   conda create -n firstserve -c conda-forge --override-channels python=3.12 pip
+#   conda activate firstserve
+#   pip install -r pipeline/requirements.txt
+mediapipe==0.10.14
+opencv-python<4.11
+imageio-ffmpeg
