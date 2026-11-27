@@ -20,13 +20,15 @@
 <script>
 (async function () {
   const q = new URLSearchParams(location.search);
-  const src = q.get('video'), delegate = q.get('delegate') || undefined;
+  // model: optional local copy of the same .task file (e.g. /models/pose_landmarker_full.task),
+  // for slow connections where the 9 MB download keeps failing.
+  const src = q.get('video'), delegate = q.get('delegate') || undefined, model = q.get('model') || undefined;
   const name = src.split('/').pop().replace(/\.[^.]+$/, '');
   const out = q.get('out') || `parity/${name}.json`;
   const say = (s) => (document.getElementById('status').textContent = s);
   const P = window.FSPose;
   say('Loading model…');
-  const lmk = await P.getLandmarker({ delegate });
+  const lmk = await P.getLandmarker({ delegate, model });
   const v = document.createElement('video');
   v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = src;
   await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error('video failed to load')); });

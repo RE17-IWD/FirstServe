@@ -53,8 +53,17 @@ node pipeline/score.js data/landmarks -o results/scores.csv
 
 - `extract.py` runs MediaPipe Pose 0.10.14 (`pose_landmarker_full`), exactly like the browser: the same 30 fps sampling grid, 12 s cap, timestamps and confidence settings. It downloads the model to `models/` on first run. Folders are searched recursively and the output keeps the same layout. Videos that already have JSON are skipped unless you pass `--overwrite`.
 - `score.js` writes one CSV row per clip: the overall score, six check scores, phase times and frame numbers, every raw metric, the two tips the app would show, and warnings. `--hand right|left` skips handedness detection.
-- `compare.js a.json b.json` measures how far two landmark files of the same video differ (used for the browser/Python parity check).
+- `compare.js a.json b.json` measures how far two landmark files of the same video differ. Results of the browser/Python parity check are in [docs/parity.md](docs/parity.md).
 - Landmark JSON from real kids' clips counts as personal data. `data/` is gitignored, so keep it there.
+
+**On a slow or flaky connection:** pip and conda restart a big download from zero every time the connection drops. `tools/fetch.py` resumes instead. Download the wheels with it, then install offline:
+
+```sh
+python tools/fetch.py wheels/ URL [URL ...]       # or --list urls.txt
+pip install --no-index --no-deps wheels/*.whl
+```
+
+Running pose detection only needs mediapipe, numpy<2, opencv-python, protobuf, absl-py, attrs, flatbuffers and matplotlib (plus matplotlib's own dependencies). jax, jaxlib and scipy are listed as mediapipe dependencies, but only its training tools use them.
 
 ## The six checks
 
