@@ -5,8 +5,18 @@
    ========================================================================== */
 (function (root) {
   'use strict';
-  const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
-  const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task';
+  // The hosted site serves its own copy of the library, wasm and model (see tools/site.js), so
+  // it keeps working if a CDN is blocked (school networks often block them). The CDN is the fallback.
+  const VERSION = '0.10.32';
+  const MP_LOCAL = 'vendor/tasks-vision';
+  const MP_CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.32';
+  const MODEL_LOCAL = 'models/pose_landmarker_full.task';
+  const MODEL_CDN = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task';
+  let MP = MP_CDN, MODEL = MODEL_CDN;
+  const abs = (p) => new URL(p, (typeof document !== 'undefined' && document.baseURI) || 'http://localhost/').href;
+  async function exists(url) {
+    try { const r = await fetch(url, { method: 'HEAD' }); return r.ok; } catch (e) { return false; }
+  }
   const SAMPLE_FPS = 30, MAX_SECONDS = 12, MIN_CONFIDENCE = 0.5;
   const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 
@@ -16,7 +26,9 @@
   let lib = null, delegateOk = null;
   async function getLandmarker(opts = {}) {
     if (!lib) {
-      const vision = await timeout(import(MP + '/vision_bundle.mjs'), 15000);
+      if (await exists(abs(MP_LOCAL + '/vision_bundle.mjs'))) MP = abs(MP_LOCAL);
+      if (await exists(abs(MODEL_LOCAL))) MODEL = abs(MODEL_LOCAL);
+      const vision = await timeout(import(MP + '/vision_bundle.mjs'), 20000);
       const files = await timeout(vision.FilesetResolver.forVisionTasks(MP + '/wasm'), 20000);
       lib = { vision, files };
     }
@@ -47,7 +59,7 @@
     return { aspect, duration: dur, frames };
   }
 
-  const api = { MP, MODEL, SAMPLE_FPS, MAX_SECONDS, getLandmarker, extractFrames, seekVideo };
+  const api = { VERSION, get MP() { return MP; }, get MODEL() { return MODEL; }, SAMPLE_FPS, MAX_SECONDS, getLandmarker, extractFrames, seekVideo };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FSPose = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,318 +1,374 @@
+/* ==========================================================================
+   First Serve — app: video player with the analysis drawn on top, results.
+   Depends on window.FirstServe (engine), FSPose (MediaPipe), FSOverlay (drawing).
+   ========================================================================== */
 (function () {
   'use strict';
-  const FS = window.FirstServe, D = window.FSDraw, L = FS.L;
+  const FS = window.FirstServe, Pose = window.FSPose, OV = window.FSOverlay;
   const $ = (id) => document.getElementById(id);
-  const cv = $('cv'), ctx = cv.getContext('2d');
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const FONT = '"Atkinson Hyperlegible", system-ui, sans-serif';
-
-  const state = { clip: null, res: null, t: 0, playing: false, speed: 0.5, hold: 0, last: 0 };
-  const REF = { clip: FS.makeSample('advanced', { noise: 0 }) };
-  REF.res = FS.analyze(REF.clip.frames);
-
-  /* ------------------------------------------------------------ helpers */
-  const fmt = (v) => v.toFixed(2);
-  const dtOf = (res) => (res.frames[res.frames.length - 1].t - res.frames[0].t) / (res.frames.length - 1);
-  const frameIdx = (res, t) => Math.max(0, Math.min(res.frames.length - 1, Math.round((t - res.frames[0].t) / dtOf(res))));
-  const curTime = () => (state.clip && state.clip.kind === 'video' ? state.clip.video.currentTime : state.t);
-  const phaseT = (res, k) => res.phases.find((p) => p.key === k).t;
-  const side = (res) => res.hand === 'left'
-    ? { hSh: L.lSh, hEl: L.lEl, hWr: L.lWr, fHip: L.rHip, fKn: L.rKn, fAn: L.rAn }
-    : { hSh: L.rSh, hEl: L.rEl, hWr: L.rWr, fHip: L.lHip, fKn: L.lKn, fAn: L.lAn };
-  const mode = () => $('cmp').value;
-  // model time that lines up with the user's time (both aligned on contact)
-  const refTime = (t) => Math.max(0, Math.min(REF.clip.duration, phaseT(REF.res, 'contact') + (t - phaseT(state.res, 'contact'))));
-
-  /* ------------------------------------------------------------- sizing */
-  let W = 0, Hh = 0;
-  // side-by-side: two player-centred panels; stacked on narrow screens
-  const isSide = () => state.res && state.res.ok && mode() === 'side';
-  const stacked = () => $('stage').clientWidth < 560;
-  function resize() {
-    if (!state.clip) return;
-    const box = $('stage').clientWidth;
-    const maxH = Math.min(560, window.innerHeight * 0.62);
-    let w = box, h;
-    if (isSide()) h = stacked() ? Math.min(2 * maxH, 2 * (w / 1.15)) : Math.min(maxH, (w / 2) / 0.82);
-    else { h = w / state.clip.aspect; if (h > maxH) { h = maxH; w = h * state.clip.aspect; } }
-    const dpr = window.devicePixelRatio || 1;
-    cv.style.width = w + 'px'; cv.style.height = h + 'px';
-    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    W = w; Hh = h;
-    draw();
-  }
-  window.addEventListener('resize', resize);
-  // a view that fills the panel height and keeps the player (average hip position) centred
-  function centred(rect, clip, res) {
-    const xs = res.frames.map((f) => (f.lm[23].x + f.lm[24].x) / 2).sort((p, q) => p - q);
-    const cx = xs[xs.length >> 1], s = rect.h;
-    return { x: rect.x + rect.w / 2 - cx * s, y: rect.y, s, w: clip.aspect * s, h: s };
-  }
-
-  function fit(rect, aspect) {
-    let s = rect.h, w = s * aspect;
-    if (w > rect.w) { w = rect.w; s = w / aspect; }
-    return { x: rect.x + (rect.w - w) / 2, y: rect.y + (rect.h - s) / 2, s, w, h: s };
-  }
-
-  /* ------------------------------------------------------------ drawing */
-  function scene(clip, res, f, rect, v) {
-    if (clip.kind === 'video') {
-      ctx.fillStyle = '#0d1b2e'; ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
-      ctx.drawImage(clip.video, v.x, v.y, v.w, v.h);
-    } else {
-      const f0 = clip.frames[0].lm;
-      D.court(ctx, rect, { groundPx: v.y + clip.ground * v.s, feetX: v.x + ((f0[27].x + f0[28].x) / 2) * v.s, facing: res.facing, font: FONT });
-    }
-  }
-
-  function ghostFrame(t) {
-    const res = state.res, ref = REF.res;
-    const fr = REF.clip.frames[frameIdx(ref, refTime(t))];
-    const a0 = (r) => FS.mid(r.frames[0].lm[L.lAn], r.frames[0].lm[L.rAn]);
-    const ra = a0(ref), ua = a0(res), k = res.H / ref.H, mir = res.facing !== ref.facing ? -1 : 1;
-    return {
-      lm: fr.lm.map((p) => ({ x: ua.x + mir * (p.x - ra.x) * k, y: ua.y + (p.y - ra.y) * k, v: 1 })),
-      racket: fr.racket * mir, k,
-    };
-  }
-
-  function drawPlayer(clip, res, i, v, opt) {
-    const f = clip.frames[i], fr = res.frames[i];
-    const ground = clip.ground ? v.y + clip.ground * v.s : null;
-    if (clip.kind === 'sample') {
-      D.body(ctx, v, f, { racket: f.racket, bodyScale: clip.bodyScale, groundPx: ground, hand: res.hand });
-      D.ball(ctx, v, f.ball, v.s * clip.bodyScale);
-      if (opt.bones) D.bones(ctx, v, fr.lm, { hand: res.hand, width: Math.max(1.5, v.s * 0.005), color: 'rgba(214,230,74,0.55)' });
-    } else if (opt.bones) {
-      D.bones(ctx, v, fr.lm, { hand: res.hand, width: Math.max(2.5, v.s * 0.008), outline: true });
-    }
-  }
-
-  function angleTags(res, lm, v) {
-    const s = side(res);
-    const knee = FS.angle3(lm[s.fHip], lm[s.fKn], lm[s.fAn]);
-    const elbow = FS.angle3(lm[s.hSh], lm[s.hEl], lm[s.hWr]);
-    const size = Math.max(11, v.s * 0.03);
-    D.tag(ctx, v.x + lm[s.fKn].x * v.s + 10, v.y + lm[s.fKn].y * v.s, Math.round(knee) + '°', { size, font: FONT });
-    D.tag(ctx, v.x + lm[s.hEl].x * v.s + 10, v.y + lm[s.hEl].y * v.s, Math.round(elbow) + '°', { size, font: FONT, color: '#d6e64a' });
-    return { knee, elbow };
-  }
-
-  function draw() {
-    const clip = state.clip, res = state.res;
-    if (!clip) return;
-    const t = curTime();
-    ctx.clearRect(0, 0, W, Hh);
-    if (!res || !res.ok) {
-      const v = fit({ x: 0, y: 0, w: W, h: Hh }, clip.aspect);
-      if (clip.kind === 'video') ctx.drawImage(clip.video, v.x, v.y, v.w, v.h);
-      return;
-    }
-    const m = mode(), i = frameIdx(res, t);
-    const st = m === 'side' && stacked();
-    const userRect = m !== 'side' ? { x: 0, y: 0, w: W, h: Hh } : st ? { x: 0, y: 0, w: W, h: Hh / 2 } : { x: 0, y: 0, w: W / 2, h: Hh };
-    const rRect = st ? { x: 0, y: Hh / 2, w: W, h: Hh / 2 } : { x: W / 2, y: 0, w: W / 2, h: Hh };
-    const uv = m === 'side' ? centred(userRect, clip, res) : fit(userRect, clip.aspect);
-    ctx.save(); ctx.beginPath(); ctx.rect(userRect.x, userRect.y, userRect.w, userRect.h); ctx.clip();
-    scene(clip, res, clip.frames[i], userRect, uv);
-    if (m === 'overlay') {
-      const g = ghostFrame(t);
-      D.body(ctx, uv, { lm: g.lm }, { ghost: true, racket: g.racket, bodyScale: REF.clip.bodyScale * g.k, hand: res.hand });
-    }
-    drawPlayer(clip, res, i, uv, { bones: $('tSkel').checked });
-    let ang = null;
-    if ($('tAng').checked) ang = angleTags(res, res.frames[i].lm, uv);
-    if (m === 'side') D.tag(ctx, userRect.x + 10, userRect.y + userRect.h - 18, clip.kind === 'video' ? 'YOU' : 'THIS SERVE', { size: 12, font: FONT });
-    ctx.restore();
-
-    if (m === 'side') {
-      const rv = centred(rRect, REF.clip, REF.res);
-      ctx.save(); ctx.beginPath(); ctx.rect(rRect.x, rRect.y, rRect.w, rRect.h); ctx.clip();
-      const ri = frameIdx(REF.res, refTime(t));
-      scene(REF.clip, REF.res, REF.clip.frames[ri], rRect, rv);
-      drawPlayer(REF.clip, REF.res, ri, rv, { bones: $('tSkel').checked });
-      if ($('tAng').checked) angleTags(REF.res, REF.res.frames[ri].lm, rv);
-      D.tag(ctx, rRect.x + 10, rRect.y + rRect.h - 18, 'MODEL SERVE', { size: 12, font: FONT, color: '#d6e64a' });
-      ctx.restore();
-      ctx.fillStyle = 'rgba(255,255,255,0.3)'; if (st) ctx.fillRect(0, Hh / 2 - 1, W, 2); else ctx.fillRect(W / 2 - 1, 0, 2, Hh);
-    }
-
-    // UI sync
-    const dur = clip.duration;
-    $('time').textContent = fmt(t) + ' / ' + fmt(dur) + ' s';
-    const pct = (t / dur) * 100;
-    $('fill').style.width = pct + '%'; $('head').style.left = pct + '%';
-    $('timeline').setAttribute('aria-valuenow', String(Math.round(pct)));
-    let cur = res.phases[0];
-    res.phases.forEach((p) => { if (t >= p.t - 1e-6) cur = p; });
-    $('phaseNow').textContent = cur.label;
-    document.querySelectorAll('.pm').forEach((el) => el.classList.toggle('on', el.dataset.k === cur.key));
-    if (!ang) { const s = side(res), lm = res.frames[i].lm; ang = { knee: FS.angle3(lm[s.fHip], lm[s.fKn], lm[s.fAn]), elbow: FS.angle3(lm[s.hSh], lm[s.hEl], lm[s.hWr]) }; }
-    $('readout').innerHTML = `<span>Front knee <b>${Math.round(ang.knee)}°</b></span><span>Hitting elbow <b>${Math.round(ang.elbow)}°</b></span><span>Hitting hand <b>${res.hand}</b></span><span>Pros: knee ~115° at the trophy, elbow ~150° at contact</span>`;
-  }
-
-  /* ----------------------------------------------------------- playback */
-  function setPlaying(on) {
-    state.playing = on;
-    $('play').setAttribute('aria-label', on ? 'Pause' : 'Play');
-    $('playIco').innerHTML = on ? '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>' : '<path d="M8 5v14l11-7z"/>';
-    const v = state.clip && state.clip.video;
-    if (v) { v.playbackRate = state.speed; on ? v.play().catch(() => setPlaying(false)) : v.pause(); }
-    state.last = performance.now();
-  }
-  function seek(t) {
-    const clip = state.clip; if (!clip) return;
-    t = Math.max(0, Math.min(clip.duration, t));
-    if (clip.kind === 'video') clip.video.currentTime = t; else state.t = t;
-    draw();
-  }
-  function tick(now) {
-    const dt = Math.min(0.1, (now - state.last) / 1000); state.last = now;
-    const clip = state.clip;
-    if (state.playing && clip && clip.kind === 'sample') {
-      if (state.hold > 0) { state.hold -= dt; if (state.hold <= 0) state.t = 0; }
-      else { state.t += dt * state.speed; if (state.t >= clip.duration) { state.t = clip.duration; state.hold = 0.9; } }
-    }
-    if (clip) draw();
-    requestAnimationFrame(tick);
-  }
-
-  $('play').onclick = () => setPlaying(!state.playing);
-  const step = (d) => { if (!state.res || !state.res.ok) return; setPlaying(false); seek(curTime() + d * dtOf(state.res)); };
-  $('back').onclick = () => step(-1);
-  $('fwd').onclick = () => step(1);
-  $('speed').onchange = (e) => { state.speed = +e.target.value; if (state.clip && state.clip.video) state.clip.video.playbackRate = state.speed; };
-  ['tSkel', 'tAng'].forEach((id) => ($(id).onchange = draw));
-  $('cmp').onchange = resize;
-  const tl = $('timeline');
-  function scrub(e) { const r = tl.querySelector('.track').getBoundingClientRect(); seek(((e.clientX - r.left) / r.width) * state.clip.duration); }
-  tl.addEventListener('pointerdown', (e) => { if (!state.clip || e.target.closest('.pm')) return; setPlaying(false); scrub(e); tl.setPointerCapture(e.pointerId); tl.onpointermove = scrub; });
-  tl.addEventListener('pointerup', () => { tl.onpointermove = null; });
-  tl.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') { step(1); e.preventDefault(); } if (e.key === 'ArrowLeft') { step(-1); e.preventDefault(); } if (e.key === ' ') { setPlaying(!state.playing); e.preventDefault(); } });
-
-  function jumpTo(phaseKey) {
-    setPlaying(false); seek(phaseT(state.res, phaseKey));
-    if (window.innerWidth < 900) $('stage').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
-  }
-
-  /* ------------------------------------------------------------ results */
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  function renderResults() {
-    const res = state.res, box = $('results');
-    if (!res.ok) {
-      box.innerHTML = `<div><p class="sec-t">No result</p><h2 style="font:700 26px/1.1 var(--display);text-transform:uppercase;margin:0 0 8px">We couldn't read this serve</h2><p>${esc(res.message)}</p><p class="note">Check the filming tips below, then try again.</p></div>`;
-      $('marks').innerHTML = ''; return;
+
+  const els = {
+    stage: $('stage'), video: $('video'), cv: $('cv'), phaseTag: $('phaseTag'), srcText: $('srcText'),
+    busy: $('busy'), busyTitle: $('busyTitle'), busyText: $('busyText'), busyFill: $('busyFill'), busyActs: $('busyActs'),
+    play: $('play'), back: $('back'), fwd: $('fwd'), speed: $('speed'), time: $('time'),
+    tSkel: $('tSkel'), tAng: $('tAng'), tPath: $('tPath'),
+    timeline: $('timeline'), fill: $('fill'), head: $('head'), marks: $('marks'), serveSpan: $('serveSpan'),
+    strip: $('strip'), side: $('side'), file: $('file'), demoBtn: $('demoBtn'), credit: $('credit'), drop: $('drop'),
+  };
+  const ctx = els.cv.getContext('2d');
+
+  const state = {
+    res: null, frames: null, source: 'demo', name: '', hand: 'auto', speed: 0.5,
+    show: { skeleton: true, angles: true, path: true }, focus: null, lastPhase: null, loop: null, url: null,
+  };
+
+  /* ------------------------------------------------------------ busy panel */
+  function busy(title, text, pct, actions) {
+    els.busy.classList.add('on');
+    els.busyTitle.textContent = title;
+    els.busyText.textContent = text || '';
+    els.busyFill.parentElement.style.display = pct == null ? 'none' : '';
+    els.busyFill.style.width = `${Math.round((pct || 0) * 100)}%`;
+    els.busyActs.innerHTML = '';
+    for (const a of actions || []) {
+      const b = document.createElement(a.href ? 'a' : 'button');
+      b.className = 'btn ' + (a.primary ? 'ball' : 'ghost');
+      b.textContent = a.label;
+      if (a.href) b.href = a.href;
+      b.addEventListener('click', a.onClick || (() => idle()));
+      els.busyActs.appendChild(b);
     }
-    const col = (st) => `var(--${st})`;
-    const ringC = res.overall >= 80 ? 'great' : res.overall >= 55 ? 'good' : 'focus';
-    const title = res.overall >= 80 ? 'Strong serve' : res.overall >= 55 ? 'Solid base' : 'Building blocks';
-    const sub = res.overall >= 80 ? 'The main pieces are in place. Keep them consistent.' : res.overall >= 55 ? 'Good shape. A couple of fixes will add power.' : 'Start with the first tip below. One fix at a time.';
-    const C = 2 * Math.PI * 40;
-    const label = (k) => res.phases.find((p) => p.key === k).label.toLowerCase();
-    const focusHTML = res.focus.length
-      ? res.focus.map((c, n) => `<div class="focus-card ${c.status === 'good' ? 'good' : ''}">
-          <h4>${n + 1}. ${esc(c.name)}</h4><p>${esc(c.tip)}</p>
-          <p class="drill"><b>Drill:</b> ${esc(c.drill)}</p>
-          <button class="link" data-jump="${c.phase}">Compare at the ${esc(label(c.phase))}</button></div>`).join('')
-      : `<div class="allgood">Every check is in the green. Next step: film from behind the baseline to work on where the toss goes.</div>`;
-    box.innerHTML = `
-      <div class="res-head">
-        <div class="score" aria-label="Overall ${res.overall} out of 100">
-          <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="40" fill="none" stroke="var(--rule)" stroke-width="10"/>
-          <circle cx="50" cy="50" r="40" fill="none" stroke="${col(ringC)}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(res.overall / 100) * C} ${C}"/></svg>
-          <b>${res.overall}</b>
-        </div>
-        <div><h2>${title}</h2><p>${sub}</p></div>
-      </div>
-      ${res.warnings.map((w) => `<div class="warn">${esc(w)}</div>`).join('')}
-      <div><p class="sec-t">Work on this next</p>${focusHTML}</div>
-      <div><p class="sec-t">All six checks</p>
-        <ul class="checks">${res.checks.map((c) => `<li><button data-jump="${c.phase}" aria-label="${esc(c.name)}, ${c.score} out of 100. Jump to ${c.phase}">
-          <span class="cn">${esc(c.name)}</span><span class="pill ${c.status}">${c.status === 'focus' ? 'Work on it' : c.status === 'good' ? 'Good' : 'Great'}</span>
-          <span class="cbar"><i><span style="width:${c.score}%;background:${col(c.status)}"></span></i><em>${c.score}</em></span>
-          <span class="cd">${esc(c.detail)}</span>
-          <span class="pro"><b>PRO</b>${esc(c.pro)}</span></button></li>`).join('')}</ul>
-      </div>
-      <div><p class="sec-t">Numbers</p>
-        <div class="stats">
-          <div class="stat"><b>${res.metrics.impactHeight.toFixed(2)}×</b><span>Contact height vs. your height (pros ≈ 1.5×)</span></div>
-          <div class="stat"><b>${fmt(res.metrics.trophyToContact)}s</b><span>Trophy to contact</span></div>
-          <div class="stat"><b>${fmt(res.metrics.tossToContact)}s</b><span>Toss to contact</span></div>
-        </div>
-      </div>`;
-    box.querySelectorAll('[data-jump]').forEach((b) => (b.onclick = () => jumpTo(b.dataset.jump)));
-    // keep markers at least 7% apart so each one stays clickable (the jump still uses the true time)
-    const pos = res.phases.map((p) => (p.t / state.clip.duration) * 100);
-    for (let k = 1; k < pos.length; k++) pos[k] = Math.max(pos[k], pos[k - 1] + 7);
-    for (let k = pos.length - 1; k >= 0; k--) { pos[k] = Math.min(pos[k], 100 - (pos.length - 1 - k) * 7); if (k < pos.length - 1) pos[k] = Math.min(pos[k], pos[k + 1] - 7); }
-    $('marks').innerHTML = res.phases.map((p, k) => `<button class="pm" data-k="${p.key}" style="left:${Math.max(0, pos[k])}%" aria-label="Jump to ${p.label}"><span>${p.label}</span></button>`).join('');
-    document.querySelectorAll('.pm').forEach((b) => (b.onclick = () => jumpTo(b.dataset.k)));
+  }
+  const idle = () => els.busy.classList.remove('on');
+
+  /* ------------------------------------------------------------ canvas size */
+  function fitCanvas() {
+    const r = els.stage.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    els.cv.width = Math.round(r.width * dpr); els.cv.height = Math.round(r.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    state.box = { w: r.width, h: r.height };
+  }
+  window.addEventListener('resize', () => { fitCanvas(); paint(); });
+
+  /* ------------------------------------------------------------ video loading */
+  function loadVideo(src) {
+    return new Promise((resolve, reject) => {
+      const v = els.video;
+      const ok = () => { cleanup(); resolve(); };
+      const bad = () => { cleanup(); reject(new Error('video')); };
+      const cleanup = () => { v.removeEventListener('loadeddata', ok); v.removeEventListener('error', bad); };
+      v.addEventListener('loadeddata', ok); v.addEventListener('error', bad);
+      v.src = src; v.load();
+    });
+  }
+  function setStageShape() {
+    const v = els.video;
+    els.stage.classList.toggle('portrait', v.videoHeight > v.videoWidth);
+    fitCanvas();
   }
 
-  function load(clip) {
-    if (state.clip && state.clip.video && state.clip !== clip) { state.clip.video.pause(); URL.revokeObjectURL(state.clip.video.src); }
-    state.clip = clip;
-    state.res = FS.analyze(clip.frames, { hand: $('hand').value });
-    state.t = 0; state.hold = 0;
-    $('badge').textContent = clip.kind === 'sample' ? `Sample serve · ${clip.label}` : clip.label;
-    document.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(clip.kind === 'sample' && c.dataset.sample === clip.key)));
-    resize(); renderResults();
-    if (state.res.ok && reduceMotion) { seek(phaseT(state.res, 'trophy')); setPlaying(false); }
-    else setPlaying(state.res.ok);
+  /* ------------------------------------------------------------ demo */
+  async function loadDemo() {
+    state.source = 'demo';
+    busy('Loading the demo serve', 'A real player, analysed with the same code that runs on your video.', null);
+    try {
+      const meta = await (await fetch('demo/demo.json')).json();
+      await loadVideo(meta.video);
+      setStageShape();
+      state.frames = meta.frames; state.hand = 'auto'; state.name = meta.title || 'Demo serve';
+      els.srcText.textContent = meta.label || 'Demo serve · real player';
+      els.credit.innerHTML = meta.credit ? `Demo video: ${meta.credit}` : '';
+      analyzeAndShow();
+    } catch (e) {
+      busy('Pick a serve video to start', 'The demo could not load here (it needs the page to be served from a website, not opened as a file). You can still analyse your own clip.', null,
+        [{ label: 'Choose a video', primary: true, onClick: () => els.file.click() }]);
+    }
   }
 
-  /* ---------------------------------------------------- samples & hand */
-  document.querySelectorAll('.chip').forEach((c) => (c.onclick = () => { hideOverlay(); load(FS.makeSample(c.dataset.sample)); }));
-  $('hand').onchange = () => { if (state.clip) { const t = curTime(); load(state.clip); seek(t); } };
-
-  /* ------------------------------------------------- video → landmarks */
-  // The pose model code lives in pose.js (shared with tools/parity.html).
-  const Pose = window.FSPose;
-
-  function overlay(title, text, progress, actions) {
-    $('overlay').classList.add('show');
-    $('ovTitle').textContent = title; $('ovText').textContent = text;
-    $('ovBar').style.display = progress == null ? 'none' : 'block';
-    if (progress != null) $('ovFill').style.width = Math.round(progress * 100) + '%';
-    const a = $('ovActions'); a.innerHTML = '';
-    (actions || []).forEach(([label, fn]) => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = label; b.onclick = fn; a.appendChild(b); });
-  }
-  function hideOverlay() { $('overlay').classList.remove('show'); }
-
-  async function processVideo(file) {
-    setPlaying(false);
-    overlay('Loading the pose model', 'This runs on your device. Your video is not uploaded anywhere.', 0.02);
-    let lmk;
-    try { lmk = await Pose.getLandmarker(); }
-    catch (e) {
-      overlay("Video analysis couldn't start",
-        'This preview window blocks the pose model download. Open First Serve from its own web address to analyze real videos. You can still explore the sample serves.',
-        null, [['Show a sample serve', () => { hideOverlay(); load(FS.makeSample('beginner')); }]]);
+  /* ------------------------------------------------------------ your video */
+  async function analyzeFile(file) {
+    if (!file) return;
+    if (!/^video\//.test(file.type) && !/\.(mp4|mov|m4v|webm|3gp|avi|mkv)$/i.test(file.name)) {
+      busy("That doesn't look like a video", 'Pick a video file of one serve.', null, [{ label: 'Choose another', primary: true, onClick: () => els.file.click() }]);
       return;
     }
-    const v = document.createElement('video');
-    v.muted = true; v.playsInline = true; v.preload = 'auto'; v.loop = true;
-    v.src = URL.createObjectURL(file);
-    await new Promise((res, rej) => { v.onloadeddata = res; v.onerror = rej; }).catch(() => null);
-    if (!v.videoWidth) { lmk.close(); overlay("That video didn't open", 'Try an .mp4 or .mov file recorded on a phone.', null, [['OK', hideOverlay]]); return; }
-    let out;
+    pause();
+    if (state.url) URL.revokeObjectURL(state.url);
+    state.url = URL.createObjectURL(file);
+    state.source = 'yours'; state.name = file.name; state.hand = 'auto'; state.res = null;
+    els.srcText.textContent = 'Your video · stays on this device';
+    els.credit.textContent = '';
+    clearResults();
+    busy('Opening your video', 'Your video stays on this device. Nothing is uploaded.', 0);
+    try { await loadVideo(state.url); } catch (e) {
+      busy("This video won't open in your browser", 'Try a different clip, or record it again with the normal camera app (MP4 or MOV).', null,
+        [{ label: 'Choose another', primary: true, onClick: () => els.file.click() }]);
+      return;
+    }
+    setStageShape();
+    if (els.video.duration > Pose.MAX_SECONDS + 0.5) {
+      // Long clips: we analyse the first 12 s. Say so up front.
+      els.busyText.textContent = `Your clip is ${Math.round(els.video.duration)} s long, so we'll look at the first ${Pose.MAX_SECONDS} s. A clip of just one serve works best.`;
+    }
+    busy('Loading the pose model', 'The first time takes a few seconds (about 10 MB). After that it is cached.', 0.02);
+    let lmk;
+    try { lmk = await Pose.getLandmarker(); } catch (e) {
+      busy("Couldn't load the pose model", 'Check your internet connection and try again. (The model downloads once; your video is never sent anywhere.)', null,
+        [{ label: 'Try again', primary: true, onClick: () => analyzeFile(file) }]);
+      return;
+    }
     try {
-      out = await Pose.extractFrames(v, lmk, (k, n, p) => overlay('Finding body points', `Frame ${k} of ${n}. This runs on your device.`, p));
-    } finally { lmk.close(); }
-    hideOverlay();
-    await Pose.seekVideo(v, 0);
-    load({ kind: 'video', label: file.name, aspect: out.aspect, frames: out.frames, duration: out.duration, video: v });
+      const t0 = performance.now();
+      const out = await Pose.extractFrames(els.video, lmk, (k, total, p) => {
+        const left = p > 0.05 ? Math.max(1, Math.round(((performance.now() - t0) / p) * (1 - p) / 1000)) : null;
+        busy('Finding body points', `Frame ${k} of ${total}${left ? ` · about ${left} s left` : ''}. This all happens on your device.`, 0.05 + 0.9 * p);
+      });
+      lmk.close && lmk.close();
+      state.frames = out.frames;
+    } catch (e) {
+      busy('Something went wrong reading the video', String(e.message || e), null, [{ label: 'Choose another', primary: true, onClick: () => els.file.click() }]);
+      return;
+    }
+    analyzeAndShow();
   }
 
-  $('file').onchange = (e) => { const f = e.target.files[0]; if (f) processVideo(f); e.target.value = ''; };
-  const st = $('stage');
-  st.addEventListener('dragover', (e) => { e.preventDefault(); st.classList.add('drag'); });
-  st.addEventListener('dragleave', () => st.classList.remove('drag'));
-  st.addEventListener('drop', (e) => { e.preventDefault(); st.classList.remove('drag'); const f = e.dataTransfer.files[0]; if (f && f.type.startsWith('video')) processVideo(f); });
+  /* ------------------------------------------------------------ analysis */
+  function analyzeAndShow() {
+    const res = FS.analyze(state.frames, { hand: state.hand });
+    state.res = res;
+    if (!res.ok) {
+      clearResults();
+      const acts = [{ label: 'Try another video', primary: true, onClick: () => els.file.click() }, { label: 'How to film', href: '#film', onClick: () => idle() }];
+      busy(res.reason === 'no-body' ? 'We need to see the whole body' : "We couldn't find a serve", res.message, null, acts);
+      return;
+    }
+    idle();
+    renderSide();
+    renderTimeline();
+    renderStrip();
+    const ph = phaseMap();
+    seek(Math.max(0, ph.ready - 0.3));
+    state.loop = [Math.max(0, ph.ready - 0.5), Math.min(els.video.duration || 1e9, ph.finish + 0.7)];
+    if (state.source === 'demo') play();
+  }
+  const phaseMap = () => Object.fromEntries(state.res.phases.map((p) => [p.key, p.t]));
 
-  /* --------------------------------------------------------------- boot */
-  load(FS.makeSample('beginner'));
-  requestAnimationFrame((n) => { state.last = n; tick(n); });
+  /* ------------------------------------------------------------ results panel */
+  const LEVEL = (s) => (s >= 80 ? ['Strong serve', 'Your serve has the shape of a strong player\'s. Keep it up.'] : s >= 60 ? ['Solid base', 'The main pieces are there. One fix will make a big difference.'] : s >= 40 ? ['Getting there', 'Some parts are working. Work on one fix at a time.'] : ['Just starting', 'Everyone starts here. Begin with the first fix below.']);
+  const COLOR = { great: 'var(--great)', good: 'var(--good)', focus: 'var(--focus)' };
+  const PHASE_OF = { knees: 'trophy', toss: 'trophy', trophy: 'trophy', reach: 'contact', legs: 'contact', finish: 'finish' };
+
+  function ring(score) {
+    const r = 46, c = 2 * Math.PI * r, k = Math.max(0, Math.min(100, score)) / 100;
+    const col = score >= 80 ? COLOR.great : score >= 55 ? COLOR.good : COLOR.focus;
+    return `<div class="ring"><svg viewBox="0 0 112 112"><circle cx="56" cy="56" r="${r}" fill="none" stroke="#e9edf2" stroke-width="11"/><circle cx="56" cy="56" r="${r}" fill="none" stroke="${col}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${(c * k).toFixed(1)} ${c.toFixed(1)}"/></svg><div class="num"><div><b>${score}</b><small>out of 100</small></div></div></div>`;
+  }
+
+  function renderSide() {
+    const res = state.res;
+    const [lvl, blurb] = LEVEL(res.overall);
+    const top = res.focus[0], second = res.focus[1];
+    const handSel = `<select id="handSel" aria-label="Racket hand"><option value="auto"${state.hand === 'auto' ? ' selected' : ''}>${res.hand === 'left' ? 'Left' : 'Right'}-handed (auto)</option><option value="right"${state.hand === 'right' ? ' selected' : ''}>Right-handed</option><option value="left"${state.hand === 'left' ? ' selected' : ''}>Left-handed</option></select>`;
+    let html = `<div class="card score-card">${ring(res.overall)}<div><h2>${lvl}</h2><p>${blurb}</p><div class="meta"><span>${handSel}</span>${res.view ? `<span>${esc(res.view.label)}</span>` : ''}</div></div></div>`;
+
+    if (top) {
+      const good = top.status !== 'focus';
+      html += `<div class="card fix${good ? ' good' : ''}"><div class="kicker">${good ? 'Next step' : 'Fix this first'} · ${esc(top.name)}</div>
+        <h3>${esc(top.tip)}</h3>
+        <div class="drill"><b>Drill:</b> ${esc(top.drill)}</div>
+        <div class="row"><button class="btn" data-show="${top.key}">Show me on the video</button>${second ? `<button class="btn ghost" data-next="${second.key}">Then: ${esc(second.name)}</button>` : ''}</div></div>`;
+    }
+    if (res.strength) html += `<div class="card note info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 6.5 7 .9-5.1 4.8 1.3 7-6.2-3.5-6.2 3.5 1.3-7L2 9.4l7-.9z"/></svg><div><b>What's working:</b> ${esc(res.strength.name)} (${res.strength.score}/100). ${esc(res.strength.detail)}.</div></div>`;
+
+    html += `<div class="card checks"><h3>Six checks</h3>` + res.checks.map((c) => `
+      <button class="check" data-check="${c.key}">
+        <span class="name">${esc(c.name)}</span><span class="val s-${c.status}">${c.score}</span>
+        <span class="bar"><span class="bg-${c.status}" style="width:${Math.max(3, c.score)}%"></span></span>
+        <span class="detail">${esc(c.detail)}</span>
+        <span class="pro">${esc(c.pro)}</span>
+      </button>`).join('') + `</div>`;
+    for (const w of res.warnings) html += `<div class="card note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg><div>${esc(w)}</div></div>`;
+    els.side.innerHTML = html;
+
+    els.side.querySelectorAll('[data-check]').forEach((b) => b.addEventListener('click', () => focusCheck(b.dataset.check)));
+    els.side.querySelectorAll('[data-show]').forEach((b) => b.addEventListener('click', () => { focusCheck(b.dataset.show); els.stage.scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
+    els.side.querySelectorAll('[data-next]').forEach((b) => b.addEventListener('click', () => focusCheck(b.dataset.next)));
+    const hs = $('handSel');
+    hs && hs.addEventListener('change', () => { state.hand = hs.value; pause(); analyzeAndShow(); });
+  }
+
+  function focusCheck(key) {
+    const c = state.res.checks.find((x) => x.key === key);
+    if (!c) return;
+    state.focus = key;
+    els.side.querySelectorAll('.check').forEach((b) => b.classList.toggle('cur', b.dataset.check === key));
+    pause();
+    seek(phaseMap()[c.phase || PHASE_OF[key]]);
+  }
+
+  function clearResults() {
+    els.side.innerHTML = `<div class="card note info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><div>Results will show up here.</div></div>`;
+    els.marks.innerHTML = ''; els.strip.innerHTML = ''; els.serveSpan.style.width = '0';
+    ctx.clearRect(0, 0, els.cv.width, els.cv.height);
+  }
+
+  /* ------------------------------------------------------------ timeline */
+  const dur = () => els.video.duration || (state.frames ? state.frames[state.frames.length - 1].t : 1);
+  function renderTimeline() {
+    const d = dur(), ph = phaseMap();
+    els.marks.innerHTML = state.res.phases.filter((p) => p.key !== 'ready').map((p) =>
+      `<button class="mk" data-t="${p.t}" data-k="${p.key}" style="left:${(p.t / d) * 100}%">${p.label}</button>`).join('');
+    // Spread labels that are too close
+    const mk = [...els.marks.children], W = els.timeline.clientWidth || 600;
+    for (let i = 1; i < mk.length; i++) {
+      const a = parseFloat(mk[i - 1].style.left), b = parseFloat(mk[i].style.left);
+      const minGap = (58 / W) * 100;
+      if (b - a < minGap) mk[i].style.left = `${a + minGap}%`;
+    }
+    // keep the last labels inside the bar, pushing earlier ones left if needed
+    const maxL = 100 - (30 / W) * 100;
+    for (let i = mk.length - 1; i >= 0; i--) {
+      const lim = i === mk.length - 1 ? maxL : parseFloat(mk[i + 1].style.left) - (58 / W) * 100;
+      if (parseFloat(mk[i].style.left) > lim) mk[i].style.left = `${lim}%`;
+    }
+    mk.forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); pause(); seek(parseFloat(b.dataset.t)); }));
+    els.serveSpan.style.left = `${(ph.ready / d) * 100}%`;
+    els.serveSpan.style.width = `${((ph.finish - ph.ready) / d) * 100}%`;
+  }
+  function scrubTo(clientX) {
+    const r = els.timeline.getBoundingClientRect();
+    seek(Math.max(0, Math.min(1, (clientX - r.left) / r.width)) * dur());
+  }
+  let dragging = false;
+  els.timeline.addEventListener('pointerdown', (e) => { if (!state.res) return; dragging = true; pause(); els.timeline.setPointerCapture(e.pointerId); scrubTo(e.clientX); });
+  els.timeline.addEventListener('pointermove', (e) => { if (dragging) scrubTo(e.clientX); });
+  els.timeline.addEventListener('pointerup', () => { dragging = false; });
+  els.timeline.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight') { step(1); e.preventDefault(); }
+    if (e.key === 'ArrowLeft') { step(-1); e.preventDefault(); }
+  });
+
+  /* ------------------------------------------------------------ key-frame strip */
+  async function renderStrip() {
+    const res = state.res, v = els.video;
+    els.strip.innerHTML = res.phases.map((p) => `<button class="kf" data-k="${p.key}" data-t="${p.t}" aria-label="Jump to ${p.label}"><canvas width="240" height="180"></canvas><span>${p.label}</span></button>`).join('');
+    els.strip.querySelectorAll('.kf').forEach((b) => b.addEventListener('click', () => { pause(); seek(parseFloat(b.dataset.t)); }));
+    // Grab each key frame with a hidden copy of the video so the main player isn't disturbed.
+    const tmp = document.createElement('video');
+    tmp.muted = true; tmp.playsInline = true; tmp.preload = 'auto';
+    tmp.style.cssText = 'position:fixed;left:-9999px;top:0;width:320px;height:240px;opacity:0;pointer-events:none';
+    document.body.appendChild(tmp);
+    tmp.src = v.currentSrc || v.src;
+    try {
+      await new Promise((ok, bad) => { tmp.addEventListener('loadeddata', ok, { once: true }); tmp.addEventListener('error', bad, { once: true }); });
+    } catch (e) { tmp.remove(); return; }
+    const myRes = res;
+    for (const b of els.strip.querySelectorAll('.kf')) {
+      if (state.res !== myRes) { tmp.remove(); return; }
+      const t = parseFloat(b.dataset.t);
+      await Pose.seekVideo(tmp, Math.min(t, (tmp.duration || t) - 0.001));
+      await Promise.race([new Promise((r) => (tmp.requestVideoFrameCallback ? tmp.requestVideoFrameCallback(() => r()) : r())), new Promise((r) => setTimeout(r, 250))]);
+      const cv = b.querySelector('canvas'), c2 = cv.getContext('2d');
+      // crop around the player
+      const lm = OV.poseAt(res.frames, t), asp = tmp.videoWidth / tmp.videoHeight;
+      const xs = lm.map((q) => q.x / asp), ys = lm.map((q) => q.y);
+      const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+      const hFrac = Math.min(1, Math.max(0.45, (Math.max(...ys) - Math.min(...ys)) * 1.5));
+      const sh = hFrac * tmp.videoHeight, sw = Math.min(tmp.videoWidth, sh * 4 / 3);
+      const sx = Math.max(0, Math.min(tmp.videoWidth - sw, cx * tmp.videoWidth - sw / 2));
+      const sy = Math.max(0, Math.min(tmp.videoHeight - sh, cy * tmp.videoHeight - sh / 2));
+      c2.drawImage(tmp, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+      // overlay in the cropped coordinates
+      c2.save();
+      const scale = cv.height / sh;
+      c2.translate(-sx * scale, -sy * scale);
+      const fullW = tmp.videoWidth * scale, fullH = tmp.videoHeight * scale;
+      OV.draw(c2, { w: fullW, h: fullH }, { w: tmp.videoWidth, h: tmp.videoHeight }, res, t, { skeleton: true, angles: false, path: false, keep: true });
+      c2.restore();
+    }
+    tmp.removeAttribute('src'); tmp.load(); tmp.remove();
+  }
+
+  /* ------------------------------------------------------------ playback */
+  function seek(t) {
+    if (!Number.isFinite(t)) return;
+    els.video.currentTime = Math.max(0, Math.min(dur() - 0.001, t));
+    paint();
+  }
+  function step(dir) { pause(); seek(els.video.currentTime + dir / 30); }
+  function play() {
+    if (!state.res) return;
+    const v = els.video;
+    if (state.loop && (v.currentTime < state.loop[0] || v.currentTime >= state.loop[1] - 0.02)) v.currentTime = state.loop[0];
+    v.playbackRate = state.speed;
+    const p = v.play(); if (p && p.catch) p.catch(() => {});
+    els.play.classList.add('playing');
+    els.play.setAttribute('aria-label', 'Pause');
+  }
+  function pause() {
+    els.video.pause();
+    els.play.classList.remove('playing');
+    els.play.setAttribute('aria-label', 'Play');
+  }
+  els.play.addEventListener('click', () => (els.video.paused ? play() : pause()));
+  els.back.addEventListener('click', () => step(-1));
+  els.fwd.addEventListener('click', () => step(1));
+  els.speed.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    state.speed = parseFloat(b.dataset.v); els.video.playbackRate = state.speed;
+    els.speed.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  });
+  for (const [btn, key] of [[els.tSkel, 'skeleton'], [els.tAng, 'angles'], [els.tPath, 'path']]) {
+    btn.addEventListener('click', () => { state.show[key] = !state.show[key]; btn.setAttribute('aria-pressed', String(state.show[key])); paint(); });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.target.closest && e.target.closest('input, select, textarea')) return;
+    if (e.key === ' ' && state.res) { e.preventDefault(); els.video.paused ? play() : pause(); }
+    if (e.key === '.' || e.key === 'ArrowRight' && e.target === document.body) step(1);
+    if (e.key === ',' || e.key === 'ArrowLeft' && e.target === document.body) step(-1);
+  });
+
+  /* ------------------------------------------------------------ paint loop */
+  function paint() {
+    if (!state.box) fitCanvas();
+    const v = els.video, t = v.currentTime || 0, d = dur();
+    els.fill.style.width = `${(t / d) * 100}%`;
+    els.head.style.left = `${(t / d) * 100}%`;
+    els.timeline.setAttribute('aria-valuenow', String(Math.round((t / d) * 100)));
+    els.time.textContent = `${t.toFixed(2)} s`;
+    if (!state.res || !state.res.ok) return;
+    OV.draw(ctx, state.box, { w: v.videoWidth || 16, h: v.videoHeight || 9 }, state.res, t, state.show);
+    const p = OV.phaseAt(state.res, t);
+    if (p.key !== state.lastPhase) {
+      els.phaseTag.textContent = p.label;
+      els.phaseTag.classList.add('flash');
+      setTimeout(() => els.phaseTag.classList.remove('flash'), 380);
+      state.lastPhase = p.key;
+      els.marks.querySelectorAll('.mk').forEach((m) => m.classList.toggle('cur', m.dataset.k === p.key));
+      els.strip.querySelectorAll('.kf').forEach((m) => m.classList.toggle('cur', m.dataset.k === p.key));
+    }
+    if (!v.paused && state.loop && t >= state.loop[1]) { v.currentTime = state.loop[0]; }
+  }
+  (function frameLoop() {
+    if (!els.video.paused || dragging) paint();
+    requestAnimationFrame(frameLoop);
+  })();
+  els.video.addEventListener('seeked', paint);
+
+  /* ------------------------------------------------------------ inputs */
+  els.file.addEventListener('change', () => { const f = els.file.files[0]; els.file.value = ''; analyzeFile(f); });
+  els.demoBtn.addEventListener('click', () => { pause(); loadDemo(); });
+  let dragDepth = 0;
+  window.addEventListener('dragenter', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { dragDepth++; els.drop.classList.add('on'); } });
+  window.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) els.drop.classList.remove('on'); });
+  window.addEventListener('dragover', (e) => e.preventDefault());
+  window.addEventListener('drop', (e) => { e.preventDefault(); dragDepth = 0; els.drop.classList.remove('on'); const f = e.dataTransfer.files[0]; if (f) analyzeFile(f); });
+
+  // Test hook: tools and automated checks can feed landmarks straight in.
+  window.FirstServeApp = { state, analyzeAndShow, loadDemo, analyzeFile, seek, play, pause };
+
+  fitCanvas();
+  clearResults();
+  loadDemo();
 })();

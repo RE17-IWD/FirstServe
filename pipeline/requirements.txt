@@ -1,12 +1,10 @@
-# Offline pipeline. Needs Python 3.9-3.12: mediapipe 0.10.14 (the version the browser uses)
-# has no wheels for 3.13+.
+# Offline pipeline. Needs Python 3.9-3.12 with mediapipe 0.10.32, the version the browser uses.
 #   conda create -n firstserve -c conda-forge --override-channels python=3.12 pip
 #   conda activate firstserve
 #   pip install -r pipeline/requirements.txt
-mediapipe==0.10.14
-# mediapipe 0.10.14 was built against numpy 1.x and fails to import with numpy 2.
-numpy<2
-opencv-python<4.11
+mediapipe==0.10.32
+numpy
+opencv-python
 imageio-ffmpeg
 
 # On a slow connection that keeps dropping, pip restarts big downloads from zero.

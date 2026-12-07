@@ -12,7 +12,7 @@ const ROOT = path.resolve(__dirname, '..');
 const SAVE_ROOT = path.join(ROOT, 'data', 'tmp');
 const PORT = +process.argv[2] || 8000;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json',
-  '.css': 'text/css', '.png': 'image/png', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.task': 'application/octet-stream' };
+  '.css': 'text/css', '.png': 'image/png', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.task': 'application/octet-stream', '.wasm': 'application/wasm' };
 
 // Resolve a URL path inside base, refusing anything that escapes it (../ etc).
 function inside(base, urlPath) {

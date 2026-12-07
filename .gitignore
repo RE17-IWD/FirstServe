@@ -29,3 +29,7 @@ CLAUDE.local.md
 data/tmp/
 models/
 results/private/
+
+# Built website (npm run site) and local test media
+site/
+data/thetis_rgb

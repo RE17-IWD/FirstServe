@@ -194,3 +194,39 @@ test('bad clips fail with a kid-readable message instead of crashing', () => {
     assert.ok(typeof res.message === 'string' && res.message.length > 10, `${name}: no message`);
   }
 });
+
+// ---------------------------------------------------------------- real-video problems (v0.3)
+// MediaPipe swaps left/right labels for a few frames at a time in side-on clips.
+function flipSome(frames, isFlipped) {
+  return frames.map((f, i) => {
+    if (!isFlipped(i)) return f;
+    const lm = f.lm.slice();
+    for (const [a, b] of LR_PAIRS) { lm[a] = f.lm[b]; lm[b] = f.lm[a]; }
+    return { ...f, lm };
+  });
+}
+for (const k of KEYS) {
+  test(`${k}: short left/right label swaps are repaired`, () => {
+    const res = run(flipSome(sample(k), (i) => (i >= 20 && i < 24) || (i >= 41 && i < 44) || i === 55));
+    assertWellFormed(res);
+    assert.equal(res.hand, clean[k].hand);
+    assertClose(res.overall, clean[k].overall, 4, 'overall');
+  });
+  test(`${k}: extra standing time before and after the serve is ignored`, () => {
+    const fr = sample(k), dt = fr[1].t - fr[0].t, pad = Math.round(2 / dt);
+    const first = fr[0], last = fr[fr.length - 1];
+    const padded = [
+      ...Array.from({ length: pad }, (_, i) => ({ t: i * dt, lm: first.lm })),
+      ...fr.map((f) => ({ ...f, t: f.t + pad * dt })),
+      ...Array.from({ length: pad }, (_, i) => ({ t: (pad + fr.length + i) * dt, lm: last.lm })),
+    ];
+    const res = run(padded);
+    assertWellFormed(res);
+    assertClose(res.overall, clean[k].overall, 4, 'overall');
+    assertClose(res.phases.find((p) => p.key === 'contact').t, clean[k].phases.find((p) => p.key === 'contact').t + pad * dt, 0.07, 'contact time');
+  });
+}
+
+test('camera angle is reported and the side-on samples count as side view', () => {
+  for (const k of KEYS) assert.equal(clean[k].view.key, 'side');
+});

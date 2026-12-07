@@ -45,6 +45,47 @@
     return Math.round(clamp((v - bad) / (good - bad), 0, 1) * 100);
   }
 
+  /* ---------------------------------------------- left/right label repair */
+  // MediaPipe often swaps the left/right labels of the arms or legs for a few frames,
+  // especially in side-on views where one limb hides the other. We keep each limb's
+  // identity by continuity: in every frame, if crossing the labels moves the limbs
+  // less than keeping them, swap them back. Arms and legs are repaired separately.
+  const ARM_PAIRS = [[11, 12], [13, 14], [15, 16], [17, 18], [19, 20], [21, 22]];
+  const LEG_PAIRS = [[23, 24], [25, 26], [27, 28], [29, 30], [31, 32]];
+  function fixSwaps(frames) {
+    const out = frames.map((f) => (f.lm ? { ...f, lm: f.lm.slice() } : { ...f }));
+    let swaps = 0;
+    const flip = (lm, pairs) => { for (const [a, b] of pairs) { const t = lm[a]; lm[a] = lm[b]; lm[b] = t; } };
+    for (const pairs of [ARM_PAIRS, LEG_PAIRS]) {
+      const probe = pairs.slice(1, 3); // elbows+wrists, or knees+ankles
+      let prev = null;
+      const state = [];                // true = this frame's raw labels were crossed
+      for (const f of out) {
+        if (!f.lm) continue;
+        let crossed = false;
+        if (prev) {
+          let keep = 0, cross = 0;
+          for (const [a, b] of probe) {
+            keep += dist(f.lm[a], prev[a]) + dist(f.lm[b], prev[b]);
+            cross += dist(f.lm[a], prev[b]) + dist(f.lm[b], prev[a]);
+          }
+          crossed = cross < keep * 0.6;
+          if (crossed) flip(f.lm, pairs);
+        }
+        state.push([f, crossed]);
+        prev = f.lm;
+      }
+      // `crossed` compares each frame with the already-repaired previous frame, so it says
+      // whether this frame's raw labels disagree with the track that started at frame 0.
+      // Majority vote: MediaPipe's labels are right more often than wrong, so if most frames
+      // had to be crossed, the very first frame was the wrong one. Cross everything back.
+      const nCrossed = state.filter(([, c]) => c).length;
+      if (nCrossed > state.length / 2) for (const [f] of state) flip(f.lm, pairs);
+      swaps += Math.min(nCrossed, state.length - nCrossed);
+    }
+    return { frames: out, swaps };
+  }
+
   /* ------------------------------------------------------- preprocessing */
   // Fill missing frames by linear interpolation, then smooth (centered moving avg)
   function prepare(frames, win = 2) {
@@ -96,7 +137,8 @@
   }
 
   function analyze(rawFrames, opts = {}) {
-    const frames = prepare(rawFrames);
+    const repaired = fixSwaps(rawFrames);
+    const frames = prepare(repaired.frames);
     if (!frames || frames.length < 20) {
       return { ok: false, reason: 'too-short', message: 'We need at least a second of video with the player in view.' };
     }
@@ -109,42 +151,99 @@
     const keyJ = [L.lSh, L.rSh, L.lWr, L.rWr, L.lHip, L.rHip, L.lAn, L.rAn];
     const vis = median(frames.map((f) => median(keyJ.map((j) => f.lm[j].v ?? 1))));
 
-    // handedness: the hitting wrist peaks later than the toss wrist
+    // Rough body scale over the whole clip (refined below, once we know where the serve is)
+    const H0 = median(frames.map((f) => (mid(f.lm[L.lAn], f.lm[L.rAn]).y - f.lm[L.nose].y) * 1.07));
+    if (!(H0 > 0.15)) return { ok: false, reason: 'no-body', message: 'The whole body needs to be in the picture, head to feet.' };
+
+    // Wrist speed in body-heights per second (central difference). Frames where MediaPipe
+    // is unsure of the wrist (low visibility, it jitters) count as zero.
+    const speed = (j) => frames.map((_, i) => {
+      const fa = frames[Math.max(0, i - 1)], fb = frames[Math.min(n - 1, i + 1)];
+      const a = fa.lm[j], b = fb.lm[j];
+      if (Math.min(a.v ?? 1, b.v ?? 1) < 0.5) return 0;
+      return dist(a, b) / ((fb.t - fa.t) || dt) / H0;
+    });
+    const spR = speed(L.rWr), spL = speed(L.lWr);
+    const peakR = argMax(0, n - 1, (i) => spR[i]), peakL = argMax(0, n - 1, (i) => spL[i]);
+
+    // When does each hand first go (and stay) above the head?
+    const upTime = (j, from = 0) => {
+      for (let i = Math.max(0, from); i + 3 < n; i++) {
+        let ok = true;
+        for (let k = i; k <= i + 3 && ok; k++) ok = P(k, j).y < P(k, L.nose).y - 0.02 * H0;
+        if (ok) return i;
+      }
+      return -1;
+    };
+
+    // Handedness. In a serve the toss hand goes up first and the racket hand comes over the
+    // top later, so the hand that rises above the head second is the hitting hand. If both
+    // rise at about the same time, the racket arm is the faster one.
     let hand = opts.hand;
+    const upR = upTime(L.rWr), upL = upTime(L.lWr);
     if (!hand || hand === 'auto') {
-      const pr = argMin(0, n - 1, (i) => P(i, L.rWr).y);
-      const pl = argMin(0, n - 1, (i) => P(i, L.lWr).y);
-      hand = pr >= pl ? 'right' : 'left';
+      if (upR >= 0 && upL >= 0 && Math.abs(upR - upL) > idx(0.12)) hand = upR > upL ? 'right' : 'left';
+      else if (upR >= 0 && upL < 0) hand = 'right';
+      else if (upL >= 0 && upR < 0) hand = 'left';
+      else hand = spR[peakR] >= spL[peakL] ? 'right' : 'left';
     }
     const S = sideMap(hand);
 
-    // body scale H ≈ standing height (nose→ankles × 1.07), from the calmest early frames
-    const early = Math.max(5, Math.round(n * 0.25));
-    const H = median(frames.slice(0, early).map((f) => (mid(f.lm[L.lAn], f.lm[L.rAn]).y - f.lm[L.nose].y) * 1.07));
+    // Contact = the racket hand at its highest after it comes over the head. If the hand
+    // leaves the top of the picture, MediaPipe pins it to the edge for a few frames; we
+    // take the middle of that flat stretch.
+    const upT = upTime(S.tWr), upH = upTime(S.hWr, upT >= 0 ? upT + 1 : 0);
+    let contact;
+    if (upH >= 0) {
+      // The swing ends when the racket hand falls well below the shoulder after contact.
+      let down = -1;
+      for (let i = upH + 1; i + 1 < n && down < 0; i++) {
+        const below = (k) => P(k, S.hWr).y > P(k, S.hSh).y + 0.12 * H0;
+        if (below(i) && below(i + 1)) down = i;
+      }
+      const lo = down > 0 ? Math.max(upH, down - idx(0.5)) : upH;
+      const hi = down > 0 ? down : Math.min(n - 1, upH + idx(0.9));
+      const top = argMin(lo, hi, (i) => P(i, S.hWr).y);
+      const yTop = P(top, S.hWr).y;
+      let a = top, b = top;
+      while (a > lo && P(a - 1, S.hWr).y <= yTop + 0.01 * H0) a--;
+      while (b < hi && P(b + 1, S.hWr).y <= yTop + 0.01 * H0) b++;
+      contact = Math.round((a + b) / 2);
+    } else {
+      const sp = hand === 'left' ? spL : spR, pk = hand === 'left' ? peakL : peakR;
+      contact = argMin(pk - idx(0.25), Math.min(n - 1, pk + idx(0.12)), (i) => P(i, S.hWr).y);
+      if (contact < 0) contact = pk;
+      void sp;
+    }
+    // The serve lives around contact. Anything else in the clip (walking in, bouncing the
+    // ball, walking off) is ignored.
+    const w0 = Math.max(0, contact - idx(3.0));
+
+    // body scale H ≈ standing height (nose→ankles × 1.07) from the stance before the serve
+    const stanceLo = Math.max(w0, contact - idx(2.4)), stanceHi = Math.max(stanceLo + 2, contact - idx(0.9));
+    const stance = frames.slice(stanceLo, Math.min(n, stanceHi + 1));
+    const early = stance.length >= 3 ? stance : frames.slice(0, Math.max(5, Math.round(n * 0.25)));
+    const H = median(early.map((f) => (mid(f.lm[L.lAn], f.lm[L.rAn]).y - f.lm[L.nose].y) * 1.07));
     if (!(H > 0.15)) return { ok: false, reason: 'no-body', message: 'The whole body needs to be in the picture, head to feet.' };
     const hipY = (i) => mid(P(i, L.lHip), P(i, L.rHip)).y;
-    const groundY = median(frames.slice(0, early).map((f) => Math.max(f.lm[L.lAn].y, f.lm[L.rAn].y)));
+    const groundY = median(early.map((f) => Math.max(f.lm[L.lAn].y, f.lm[L.rAn].y)));
 
-    // ---- phases
-    const tossPeakAll = argMin(0, n - 1, (i) => P(i, S.tWr).y);
-    let contact = argMin(tossPeakAll, n - 1, (i) => P(i, S.hWr).y);
-    if (contact < 0) contact = argMin(0, n - 1, (i) => P(i, S.hWr).y);
     // Trophy = deepest knee bend before contact (the biomechanics definition: max knee flexion,
     // racket arm loaded). If the player barely bends, fall back to the highest point of the toss arm.
-    const standEarly = median(frames.slice(0, Math.max(3, Math.round(n * 0.15))).map((_, i) => hipY(i)));
+    const standEarly = median(early.map((f) => mid(f.lm[L.lHip], f.lm[L.rHip]).y));
     let trophy = argMax(contact - idx(1.0), contact - idx(0.1), hipY);
     if (trophy < 0 || (hipY(trophy) - standEarly) / H < 0.025) trophy = argMin(contact - idx(1.3), contact - idx(0.08), (i) => P(i, S.tWr).y);
     if (trophy < 0 || contact - trophy < 3) {
       return { ok: false, reason: 'no-serve', message: "We couldn't find a full serve motion. Make sure the toss and the hit are both in the clip." };
     }
-    const toss = argMax(trophy - idx(1.4), trophy, (i) => P(i, S.tWr).y);           // arm lowest before lifting
+    const toss = argMax(Math.max(w0, trophy - idx(1.4)), trophy, (i) => P(i, S.tWr).y);           // arm lowest before lifting
     const drop = argMax(trophy + 1, contact - 1, (i) => P(i, S.hWr).y - P(i, S.hSh).y); // racket hand lowest behind
     const finish = argMax(contact + 1, Math.min(n - 1, contact + idx(1.0)), (i) => P(i, S.hWr).y);
     const lowHip = argMax(trophy - idx(0.3), Math.min(contact - 1, trophy + idx(0.3)), hipY);
-    const standHip = median(frames.slice(0, Math.max(3, toss + 1)).map((_, i) => hipY(i)));
+    const standHip = median(frames.slice(Math.max(w0, toss - idx(0.6)), Math.max(w0, toss) + 1).map((_, k) => hipY(Math.max(w0, toss - idx(0.6)) + k)));
 
     const phases = [
-      { key: 'ready', label: 'Ready', i: 0 },
+      { key: 'ready', label: 'Ready', i: Math.max(w0, toss - idx(0.5)) },
       { key: 'toss', label: 'Toss', i: Math.max(0, toss) },
       { key: 'trophy', label: 'Trophy', i: trophy },
       { key: 'drop', label: 'Drop', i: drop > 0 ? drop : Math.round((trophy + contact) / 2) },
@@ -176,6 +275,18 @@
     m.trophyToContact = frames[contact].t - frames[trophy].t;
     m.tossToContact = frames[contact].t - frames[Math.max(0, toss)].t;
     const facing = tsh.x > hsh.x ? 1 : -1;                                   // +1: hitting toward image right
+
+    // ---- camera angle. Filmed from the side, the feet are spread across the picture and the
+    // racket hand travels a long way left-to-right from the drop to the finish. Filmed from
+    // the front or behind, both of those mostly point into the picture and look short.
+    const stanceFeet = median(early.map((f) => Math.abs(f.lm[L.lAn].x - f.lm[L.rAn].x) / H));
+    let swingX = 0;
+    { const xs = []; for (let i = drop > 0 ? drop : trophy; i <= Math.min(n - 1, (finish > 0 ? finish : contact)); i++) xs.push(P(i, S.hWr).x);
+      swingX = xs.length ? (Math.max(...xs) - Math.min(...xs)) / H : 0; }
+    m.stanceFeet = stanceFeet;
+    m.swingX = swingX;
+    const sideScore = Math.min(1, stanceFeet / 0.18) * 0.5 + Math.min(1, swingX / 0.55) * 0.5;
+    const view = sideScore >= 0.6 ? { key: 'side', label: 'Side view' } : sideScore >= 0.35 ? { key: 'angled', label: 'Angled view' } : { key: 'front', label: 'Front or back view' };
 
     // ---- checks (scores 0..100)
     const pct = (v) => Math.round(v * 100);
@@ -241,10 +352,12 @@
     const focusList = needWork.length ? needWork : sorted.filter((c) => c.status === 'good');
     const warnings = [];
     if (vis < 0.6) warnings.push('Parts of the body were hard to see. Better light and the whole body in frame will make results more accurate.');
+    if (view.key === 'front') warnings.push('This looks like it was filmed from the front or behind. Knee bend, reach and leg drive are most accurate when the camera films from the side.');
+    else if (view.key === 'angled') warnings.push('The camera is at an angle. For the most accurate numbers, film straight from the side.');
     if (dt > 1 / 20) warnings.push('The video has a low frame rate, so fast moments like contact may be missed.');
 
     return {
-      ok: true, hand, facing, H, groundY, frames, phases, metrics: m, checks, overall,
+      ok: true, hand, facing, view, swaps: repaired.swaps, H, groundY, frames, phases, metrics: m, checks, overall,
       focus: focusList.slice(0, 2),
       strength: sorted[sorted.length - 1].score >= 55 ? sorted[sorted.length - 1] : null,
       warnings,

@@ -1,14 +1,20 @@
 {
   "name": "first-serve",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Free on-device tennis serve analysis from a phone video, for kids in public tennis programs.",
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
     "build": "node build.js",
     "test": "node --test",
-    "serve": "node build.js && node tools/devserver.js 8000",
-    "test:py": "python -m unittest discover -s test -p test_*.py"
+    "serve": "node tools/site.js && node tools/devserver.js 8000",
+    "test:py": "python -m unittest discover -s test -p test_*.py",
+    "site": "node tools/site.js"
   },
-  "engines": { "node": ">=18" }
+  "engines": {
+    "node": ">=18"
+  },
+  "devDependencies": {
+    "@mediapipe/tasks-vision": "0.10.32"
+  }
 }
