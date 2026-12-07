@@ -103,11 +103,12 @@ button { cursor: pointer; }
 .controls { display: flex; align-items: center; gap: 10px; padding: 12px 14px 4px; flex-wrap: wrap; }
 .icon { width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: #fff; display: grid; place-items: center; }
 .icon:hover { border-color: #c9d2dd; }
-.icon svg { width: 20px; height: 20px; fill: var(--ink); }
-.icon.main { background: var(--ink); border-color: var(--ink); }
-.icon.main svg { fill: #fff; }
-.icon.main .i-pause, .icon.main.playing .i-play { display: none; }
-.icon.main.playing .i-pause { display: block; }
+.icon { padding: 0; }
+.icon svg { display: block; width: 20px; height: 20px; fill: var(--ink); }
+.icon.primary { background: var(--ink); border-color: var(--ink); }
+.icon.primary svg { fill: #fff; }
+.icon.primary .i-pause, .icon.primary.playing .i-play { display: none; }
+.icon.primary.playing .i-pause { display: block; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 12px; padding: 3px; background: #fff; }
 .seg button { border: 0; background: transparent; padding: 6px 10px; border-radius: 9px; font-weight: 600; font-size: 13px; color: var(--ink-2); }
 .seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
@@ -270,7 +271,7 @@ footer a { color: inherit; }
         </div>
       </div>
       <div class="controls">
-        <button class="icon main" id="play" aria-label="Play"><svg viewBox="0 0 24 24" class="i-play"><path d="M8 5v14l11-7z"/></svg><svg viewBox="0 0 24 24" class="i-pause"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+        <button class="icon primary" id="play" aria-label="Play"><svg viewBox="0 0 24 24" class="i-play"><path d="M8 5v14l11-7z"/></svg><svg viewBox="0 0 24 24" class="i-pause"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
         <button class="icon" id="back" aria-label="Back one frame"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zM9.5 12l8.5 6V6z"/></svg></button>
         <button class="icon" id="fwd" aria-label="Forward one frame"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
         <div class="seg" role="group" aria-label="Playback speed" id="speed">

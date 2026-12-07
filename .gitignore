@@ -33,3 +33,6 @@ results/private/
 # Built website (npm run site) and local test media
 site/
 data/thetis_rgb
+
+# Free-license (Pexels) demo clip is shipped on purpose
+!demo/demo.mp4
