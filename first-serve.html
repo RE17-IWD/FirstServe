@@ -478,7 +478,10 @@ footer a { color: inherit; }
     }
     const n = frames.length;
     const dt = (frames[n - 1].t - frames[0].t) / (n - 1);
-    const idx = (sec) => Math.max(1, Math.round(sec / dt));
+    // Slow-motion clips stretch every phase. `slow` is how many times slower than real time
+    // the clip plays (1 = real time); all time windows below are in real-time seconds.
+    const slow = opts.timeScale || 1;
+    const idx = (sec) => Math.max(1, Math.round((sec * slow) / dt));
     const P = (i, j) => frames[i].lm[j];
 
     // visibility check (MediaPipe visibility; demo data is 1)
@@ -553,6 +556,24 @@ footer a { color: inherit; }
     // ball, walking off) is ignored.
     const w0 = Math.max(0, contact - idx(3.0));
 
+    // Slow motion? In real time the racket hand reaches contact about 0.35-0.9 s after the toss
+    // hand goes above the head. If this clip takes much longer, it is slowed down: analyse it
+    // again with every time window stretched to match.
+    // Use the toss that belongs to this serve: the last stretch of the toss hand above the
+    // head before contact (an earlier raised hand, like a practice swing, doesn't count).
+    const aboveHead = (i) => P(i, S.tWr).y < P(i, L.nose).y - 0.02 * H0;
+    let lastUp = -1;
+    for (let i = contact; i >= 0 && lastUp < 0; i--) if (aboveHead(i)) lastUp = i;
+    let tossUp = lastUp;
+    for (let i = lastUp, gap = 0; i >= 0 && gap <= 3; i--) { if (aboveHead(i)) { tossUp = i; gap = 0; } else gap++; }
+    if (!opts.timeScale && tossUp >= 0 && contact > tossUp) {
+      const ratio = ((contact - tossUp) * dt) / 0.75;
+      if (ratio > 1.8) {
+        const again = analyze(rawFrames, { ...opts, timeScale: Math.min(10, ratio) });
+        if (again.ok) return again;
+      }
+    }
+
     // body scale H ≈ standing height (nose→ankles × 1.07) from the stance before the serve
     const stanceLo = Math.max(w0, contact - idx(2.4)), stanceHi = Math.max(stanceLo + 2, contact - idx(0.9));
     const stance = frames.slice(stanceLo, Math.min(n, stanceHi + 1));
@@ -589,8 +610,12 @@ footer a { color: inherit; }
     const m = {};
     m.hipDrop = (hipY(lowHip) - standHip) / H;
     m.kneeAngle = angle3(P(lowHip, S.fHip), P(lowHip, S.fKn), P(lowHip, S.fAn));
-    m.tossElbow = angle3(P(trophy, S.tSh), P(trophy, S.tEl), P(trophy, S.tWr));
-    m.tossLean = fromVertical(P(trophy, S.tSh), P(trophy, S.tWr));
+    // The toss arm is judged at its highest point (the release), which can come a moment
+    // before the deepest knee bend.
+    const tossTop = argMin(Math.max(0, toss), Math.max(Math.max(0, toss), contact - 1), (i) => P(i, S.tWr).y);
+    const tt = tossTop >= 0 ? tossTop : trophy;
+    m.tossElbow = angle3(P(tt, S.tSh), P(tt, S.tEl), P(tt, S.tWr));
+    m.tossLean = fromVertical(P(tt, S.tSh), P(tt, S.tWr));
     m.trophyElbowHeight = (P(trophy, S.hSh).y - P(trophy, S.hEl).y) / H;   // + = elbow above shoulder
     m.trophyElbowAngle = angle3(P(trophy, S.hSh), P(trophy, S.hEl), P(trophy, S.hWr));
     const tsh = P(trophy, S.tSh), hsh = P(trophy, S.hSh);
@@ -622,7 +647,10 @@ footer a { color: inherit; }
     m.stanceFeet = stanceFeet;
     m.swingX = swingX;
     const sideScore = Math.min(1, stanceFeet / 0.18) * 0.5 + Math.min(1, swingX / 0.55) * 0.5;
-    const view = sideScore >= 0.6 ? { key: 'side', label: 'Side view' } : sideScore >= 0.35 ? { key: 'angled', label: 'Angled view' } : { key: 'front', label: 'Front or back view' };
+    // Only call it front/back when both signs agree; tested on 20 real clips, the in-between
+    // cases were too mixed to label reliably.
+    void sideScore;
+    const view = stanceFeet < 0.08 && swingX < 0.3 ? { key: 'front', label: 'Front or back view' } : { key: 'side', label: '' };
 
     // ---- checks (scores 0..100)
     const pct = (v) => Math.round(v * 100);
@@ -630,7 +658,9 @@ footer a { color: inherit; }
       {
         key: 'knees', name: 'Knee bend', phase: 'trophy',
         // Pros: front knee flexion 64.5 ± 9.7° at trophy (Jacquier-Bret & Gorce 2024) → ~115° inside angle
-        score: Math.round(0.5 * ramp(m.hipDrop, 0.02, 0.07) + 0.5 * ramp(-m.kneeAngle, -165, -125)),
+        // When the knee points at the camera its 2D angle looks straight even in a deep bend,
+        // so a big hip drop alone can earn most of the score.
+        score: Math.round(Math.max(0.5 * ramp(m.hipDrop, 0.02, 0.07) + 0.5 * ramp(-m.kneeAngle, -165, -125), 0.9 * ramp(m.hipDrop, 0.02, 0.08))),
         detail: `Front knee ${Math.round(m.kneeAngle)}° · hips dropped ${pct(Math.max(0, m.hipDrop))}% of your height`,
         pro: 'Pros: about 115° (180° is a straight leg)',
         tip: "Bend your knees as you toss, like you're getting ready to jump up and touch a basketball hoop.",
@@ -689,11 +719,10 @@ footer a { color: inherit; }
     const warnings = [];
     if (vis < 0.6) warnings.push('Parts of the body were hard to see. Better light and the whole body in frame will make results more accurate.');
     if (view.key === 'front') warnings.push('This looks like it was filmed from the front or behind. Knee bend, reach and leg drive are most accurate when the camera films from the side.');
-    else if (view.key === 'angled') warnings.push('The camera is at an angle. For the most accurate numbers, film straight from the side.');
-    if (dt > 1 / 20) warnings.push('The video has a low frame rate, so fast moments like contact may be missed.');
+    if (dt * slow > 1 / 20) warnings.push('The video has a low frame rate, so fast moments like contact may be missed.');
 
     return {
-      ok: true, hand, facing, view, swaps: repaired.swaps, H, groundY, frames, phases, metrics: m, checks, overall,
+      ok: true, hand, facing, view, peakSpeed: +(Math.max(...(hand === 'left' ? spL : spR)) / slow).toFixed(2), slowMotion: slow > 1 ? +slow.toFixed(1) : 1, swaps: repaired.swaps, H, groundY, frames, phases, metrics: m, checks, overall,
       focus: focusList.slice(0, 2),
       strength: sorted[sorted.length - 1].score >= 55 ? sorted[sorted.length - 1] : null,
       warnings,
@@ -1279,7 +1308,7 @@ footer a { color: inherit; }
     const [lvl, blurb] = LEVEL(res.overall);
     const top = res.focus[0], second = res.focus[1];
     const handSel = `<select id="handSel" aria-label="Racket hand"><option value="auto"${state.hand === 'auto' ? ' selected' : ''}>${res.hand === 'left' ? 'Left' : 'Right'}-handed (auto)</option><option value="right"${state.hand === 'right' ? ' selected' : ''}>Right-handed</option><option value="left"${state.hand === 'left' ? ' selected' : ''}>Left-handed</option></select>`;
-    let html = `<div class="card score-card">${ring(res.overall)}<div><h2>${lvl}</h2><p>${blurb}</p><div class="meta"><span>${handSel}</span>${res.view ? `<span>${esc(res.view.label)}</span>` : ''}</div></div></div>`;
+    let html = `<div class="card score-card">${ring(res.overall)}<div><h2>${lvl}</h2><p>${blurb}</p><div class="meta"><span>${handSel}</span>${res.view && res.view.label ? `<span>${esc(res.view.label)}</span>` : ''}</div></div></div>`;
 
     if (top) {
       const good = top.status !== 'focus';

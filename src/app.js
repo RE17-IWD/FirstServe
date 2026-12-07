@@ -170,7 +170,7 @@
     const [lvl, blurb] = LEVEL(res.overall);
     const top = res.focus[0], second = res.focus[1];
     const handSel = `<select id="handSel" aria-label="Racket hand"><option value="auto"${state.hand === 'auto' ? ' selected' : ''}>${res.hand === 'left' ? 'Left' : 'Right'}-handed (auto)</option><option value="right"${state.hand === 'right' ? ' selected' : ''}>Right-handed</option><option value="left"${state.hand === 'left' ? ' selected' : ''}>Left-handed</option></select>`;
-    let html = `<div class="card score-card">${ring(res.overall)}<div><h2>${lvl}</h2><p>${blurb}</p><div class="meta"><span>${handSel}</span>${res.view ? `<span>${esc(res.view.label)}</span>` : ''}</div></div></div>`;
+    let html = `<div class="card score-card">${ring(res.overall)}<div><h2>${lvl}</h2><p>${blurb}</p><div class="meta"><span>${handSel}</span>${res.view && res.view.label ? `<span>${esc(res.view.label)}</span>` : ''}</div></div></div>`;
 
     if (top) {
       const good = top.status !== 'focus';
