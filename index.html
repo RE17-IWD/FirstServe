@@ -603,7 +603,9 @@ footer a { color: inherit; }
       const e = P(contact, S.hEl), w = P(contact, S.hWr), d = dist(e, w) || 1e-9;
       m.impactHeight = (groundY - (w.y + ((w.y - e.y) / d) * 0.29 * H)) / H;
     }
-    m.legDrive = (hipY(lowHip) - hipY(contact)) / H;
+    // Hips at their highest around contact (players often leave the ground just after it)
+    const upHip = argMin(Math.max(0, contact - idx(0.1)), Math.min(n - 1, contact + idx(0.15)), hipY);
+    m.legDrive = (hipY(lowHip) - hipY(upHip >= 0 ? upHip : contact)) / H;
     const fin = phases[5].i;
     m.finishDrop = (P(fin, S.hWr).y - hipY(fin)) / H;                        // + = racket hand below hips
     m.trophyToContact = frames[contact].t - frames[trophy].t;
