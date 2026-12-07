@@ -22,7 +22,7 @@
 
 ## What changed from v0.2 on the same clips
 
-v0.2 scored 53 vs 73 (AUC 0.82) but got there partly by luck: it picked the wrong arm or the wrong moment on many clips. v0.3 fixes real-video problems (label swaps, extra footage before and after the serve, racket leaving the frame), which makes phases land on the right frames on real clips but moves a few borderline THETIS scores.
+v0.2 scored 53 vs 73 (AUC 0.82) on the same clips, with only 4 failures, so on THETIS v0.3 is slightly worse. The v0.3 changes target phone footage that THETIS doesn't have: label swaps in side-on views, extra footage before and after the serve, and clips with more than one hand movement. On THETIS, the stricter contact rule rejects 17 more clips where the racket hand is never clearly seen above the head. Whether v0.3 is better on side-on phone clips still has to be shown on those clips.
 
 ## Why trophy and follow-through don't separate the groups here
 
