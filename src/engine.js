@@ -279,7 +279,11 @@
     // The toss arm is judged at its highest point (the release), which can come a moment
     // before the deepest knee bend.
     const tossTop = argMin(Math.max(0, toss), Math.max(Math.max(0, toss), contact - 1), (i) => P(i, S.tWr).y);
-    const tt = tossTop >= 0 ? tossTop : trophy;
+    // Measure the toss arm at the trophy pose, as coaches do: a toss arm that has already
+    // dropped by then is a real beginner habit. Only if the hand is still rising at the trophy
+    // frame (the knee bend came early) do we measure at the top of the toss instead.
+    const stillRising = tossTop > trophy && P(trophy, S.tWr).y > P(trophy, S.tSh).y;
+    const tt = stillRising ? tossTop : trophy;
     m.tossElbow = angle3(P(tt, S.tSh), P(tt, S.tEl), P(tt, S.tWr));
     m.tossLean = fromVertical(P(tt, S.tSh), P(tt, S.tWr));
     m.trophyElbowHeight = (P(trophy, S.hSh).y - P(trophy, S.hEl).y) / H;   // + = elbow above shoulder
@@ -326,7 +330,7 @@
         // Pros: front knee flexion 64.5 ± 9.7° at trophy (Jacquier-Bret & Gorce 2024) → ~115° inside angle
         // When the knee points at the camera its 2D angle looks straight even in a deep bend,
         // so a big hip drop alone can earn most of the score.
-        score: Math.round(Math.max(0.5 * ramp(m.hipDrop, 0.02, 0.07) + 0.5 * ramp(-m.kneeAngle, -165, -125), 0.9 * ramp(m.hipDrop, 0.02, 0.08))),
+        score: Math.round(Math.max(0.5 * ramp(m.hipDrop, 0.02, 0.07) + 0.5 * ramp(-m.kneeAngle, -165, -125), 0.9 * ramp(m.hipDrop, 0.03, 0.10))),
         detail: `Front knee ${Math.round(m.kneeAngle)}° · hips dropped ${pct(Math.max(0, m.hipDrop))}% of your height`,
         pro: 'Pros: about 115° (180° is a straight leg)',
         tip: "Bend your knees as you toss, like you're getting ready to jump up and touch a basketball hoop.",
@@ -376,13 +380,35 @@
       },
     ].map((c) => ({ ...c, status: c.score >= 80 ? 'great' : c.score >= 55 ? 'good' : 'focus' }));
 
-    const overall = Math.round(checks.reduce((s, c) => s + c.score, 0) / checks.length);
-    const sorted = [...checks].sort((a, b) => a.score - b.score);
+    // ---- can we see the legs? Phone clips often cut off the feet. A knee or ankle the model
+    // can't see gets guessed, and the guess is usually a straight leg, so the knee and leg
+    // checks would blame the player for the camera. Count serve frames where every knee and
+    // ankle is visible and inside the picture.
+    const t0 = phases[0].t, t1 = phases[5].t;
+    let legSeen = 0, legAll = 0;
+    for (const f of rawFrames) {
+      if (f.t < t0 || f.t > t1) continue;
+      legAll++;
+      if (f.lm && [L.lKn, L.rKn, L.lAn, L.rAn].every((j) => f.lm[j] && (f.lm[j].v ?? 1) >= 0.5 && f.lm[j].y <= 0.98)) legSeen++;
+    }
+    m.legsInFrame = legAll ? legSeen / legAll : 1;
+    const legsHidden = m.legsInFrame < 0.6;
+    if (legsHidden) {
+      for (const c of checks) if (c.key === 'knees' || c.key === 'legs') {
+        c.status = 'unknown'; c.measured = c.score; c.score = null;
+        c.detail = 'Your feet were out of the picture, so this one was skipped';
+      }
+    }
+    const scored = checks.filter((c) => c.score != null);
+
+    const overall = Math.round(scored.reduce((s, c) => s + c.score, 0) / scored.length);
+    const sorted = [...scored].sort((a, b) => a.score - b.score);
     // Coaching order: fix fundamentals (toss, trophy) before power (legs, finish)
     const PRIORITY = ['toss', 'trophy', 'knees', 'reach', 'legs', 'finish'];
-    const needWork = checks.filter((c) => c.status === 'focus').sort((a, b) => PRIORITY.indexOf(a.key) - PRIORITY.indexOf(b.key));
+    const needWork = scored.filter((c) => c.status === 'focus').sort((a, b) => PRIORITY.indexOf(a.key) - PRIORITY.indexOf(b.key));
     const focusList = needWork.length ? needWork : sorted.filter((c) => c.status === 'good');
     const warnings = [];
+    if (legsHidden) warnings.push('Your feet were cut off in this video, so knee bend and leg drive were skipped. Next time, step the camera back so the whole body fits, from feet to racket.');
     if (vis < 0.6) warnings.push('Parts of the body were hard to see. Better light and the whole body in frame will make results more accurate.');
     if (view.key === 'front') warnings.push('This looks like it was filmed from the front or behind. Knee bend, reach and leg drive are most accurate when the camera films from the side.');
     if (dt * slow > 1 / 20) warnings.push('The video has a low frame rate, so fast moments like contact may be missed.');

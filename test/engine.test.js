@@ -230,3 +230,18 @@ for (const k of KEYS) {
 test('camera angle is reported and the side-on samples count as side view', () => {
   for (const k of KEYS) assert.equal(clean[k].view.key, 'side');
 });
+
+test('feet cut off: knee and leg checks are skipped, not scored as zero', () => {
+  const s = sample('advanced').map((f) => ({ ...f, lm: f.lm.map((p, j) => (j >= 25 ? { ...p, v: 0.1 } : p)) }));
+  const r = run(s);
+  assert.ok(r.ok);
+  for (const k of ['knees', 'legs']) {
+    const c = r.checks.find((x) => x.key === k);
+    assert.equal(c.score, null);
+    assert.equal(c.status, 'unknown');
+  }
+  assert.ok(r.focus.every((c) => c.score != null));
+  assert.ok(r.overall >= 0 && r.overall <= 100);
+  assert.ok(r.warnings.some((w) => /feet were cut off/.test(w)));
+  assert.equal(clean.advanced.checks.every((c) => c.score != null), true);
+});

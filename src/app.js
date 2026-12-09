@@ -183,8 +183,8 @@
 
     html += `<div class="card checks"><h3>Six checks</h3>` + res.checks.map((c) => `
       <button class="check" data-check="${c.key}">
-        <span class="name">${esc(c.name)}</span><span class="val s-${c.status}">${c.score}</span>
-        <span class="bar"><span class="bg-${c.status}" style="width:${Math.max(3, c.score)}%"></span></span>
+        <span class="name">${esc(c.name)}</span><span class="val s-${c.status}">${c.score == null ? 'n/a' : c.score}</span>
+        <span class="bar"><span class="bg-${c.status}" style="width:${c.score == null ? 0 : Math.max(3, c.score)}%"></span></span>
         <span class="detail">${esc(c.detail)}</span>
         <span class="pro">${esc(c.pro)}</span>
       </button>`).join('') + `</div>`;
