@@ -341,7 +341,9 @@
         score: Math.round(0.5 * ramp(m.tossElbow, 125, 160) + 0.5 * ramp(-m.tossLean, -55, -20)),
         detail: `Arm ${Math.round(m.tossElbow)}° straight · ${Math.round(m.tossLean)}° from vertical`,
         pro: 'Pros: arm nearly straight (160°+), pointing up at the ball',
-        tip: 'Lift the ball with a straight arm, like an elevator going straight up. Let go when your hand passes your head.',
+        tip: m.tossElbow >= 155
+          ? 'Point your tossing arm straight up at the ball and keep it there until you swing, like a flagpole.'
+          : 'Lift the ball with a straight arm, like an elevator going straight up. Let go when your hand passes your head.',
         drill: 'Bucket toss: put your racket on the court in front of your front foot. Toss 10 balls and try to land them on the strings.',
       },
       {

@@ -151,7 +151,8 @@
         const lx = X(pb) + Math.cos(mid) * r * 2.1, ly = Y(pb) + Math.sin(mid) * r * 2.1;
         pill(ctx, lx, ly, `${label} ${Math.round(ang)}°`, color, unit);
       };
-      arc(sj.fHip, sj.fKn, sj.fAn, C.leg, 'Knee');
+      const kneeCheck = res.checks && res.checks.find((c) => c.key === 'knees');
+      if (!kneeCheck || kneeCheck.score != null) arc(sj.fHip, sj.fKn, sj.fAn, C.leg, 'Knee');
       arc(sj.hSh, sj.hEl, sj.hWr, C.hit, 'Elbow');
     }
 
