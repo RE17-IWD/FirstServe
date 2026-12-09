@@ -36,3 +36,7 @@ data/thetis_rgb
 
 # Free-license (Pexels) demo clip is shipped on purpose
 !demo/demo.mp4
+
+# Private test media and landmarks (YouTube, THETIS): never committed
+data/web/
+data/thetis_lm/
