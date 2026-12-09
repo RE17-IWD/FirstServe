@@ -9,7 +9,7 @@ The output uses the browser app's frame format:
 with x multiplied by width/height so angles are not stretched.
 
 This copies what src/app.js does in the browser, so results match:
-  * the same model file (pose_landmarker_full, float16 v1) and MediaPipe 0.10.14
+  * the same model file (pose_landmarker_full, float16 v1) and MediaPipe 0.10.32
   * VIDEO running mode, one pose, 0.5 detection/tracking confidence
   * frames sampled on a 30 fps grid (t = 0, 1/30, 2/30, ... added up the same way JS does)
   * at most the first 12 seconds
@@ -32,7 +32,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 # Keep these in sync with src/app.js.
-MEDIAPIPE_VERSION = "0.10.14"
+MEDIAPIPE_VERSION = "0.10.32"
 MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/pose_landmarker/"
              "pose_landmarker_full/float16/1/pose_landmarker_full.task")
 SAMPLE_FPS = 30

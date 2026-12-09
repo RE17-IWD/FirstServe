@@ -2,261 +2,344 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>First Serve</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>First Serve: free serve analysis for young players</title>
+<meta name="description" content="Film a tennis serve on any phone. First Serve draws the body points on your video, finds each part of the serve and gives one kid-friendly fix with a drill. Free, and your video never leaves your device.">
+<meta name="theme-color" content="#0b1726">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23d9f24a'/%3E%3Cpath d='M5 9c6 3 6 11 0 14M27 9c-6 3-6 11 0 14' stroke='%23fff' stroke-width='2.4' fill='none'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-/* Layout: toolbar on top, then viewer (left, wide) beside results (right); stacks on phones. */
 :root {
-  --court: #1f4f8f;
-  --court-deep: #163a6a;
-  --ball: #d6e64a;
-  --paper: #f3f5f8;
+  --ink: #0b1726;
+  --ink-2: #33445a;
+  --muted: #66768b;
+  --line: #e3e8ef;
+  --paper: #f5f7fa;
   --card: #ffffff;
-  --ink: #142133;
-  --muted: #5b6a7e;
-  --rule: #dde3eb;
-  --great: #1d8656;
-  --good: #b67d0c;
-  --focus: #c4453a;
-  --display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
-  --body: "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", sans-serif;
-  color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --court: #2b5fa6; --court-deep: #1a3c6b; --ball: #d6e64a;
-    --paper: #0f1622; --card: #172131; --ink: #e8edf4; --muted: #9aa8bb; --rule: #2a374a;
-    --great: #3fb47f; --good: #e0a531; --focus: #ec6d61; color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  --court: #2b5fa6; --court-deep: #1a3c6b; --ball: #d6e64a;
-  --paper: #0f1622; --card: #172131; --ink: #e8edf4; --muted: #9aa8bb; --rule: #2a374a;
-  --great: #3fb47f; --good: #e0a531; --focus: #ec6d61; color-scheme: dark;
+  --stage: #0b1726;
+  --ball: #d9f24a;
+  --ball-ink: #3d4a00;
+  --sky: #5fd4ff;
+  --orange: #ff9f5a;
+  --great: #10a36b;
+  --good: #d08a00;
+  --focus: #e0483b;
+  --accent: #1557d6;
+  --radius: 18px;
+  --shadow: 0 1px 2px rgba(11,23,38,.06), 0 8px 24px rgba(11,23,38,.06);
+  --font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
-body { background: var(--paper); color: var(--ink); font: 16px/1.5 var(--body); }
+body { background: var(--paper); color: var(--ink); font: 15px/1.55 var(--font); -webkit-font-smoothing: antialiased; }
 button, select, input { font: inherit; color: inherit; }
-:focus-visible { outline: 3px solid var(--ball); outline-offset: 2px; }
-.wrap { max-width: 1240px; margin: 0 auto; padding: 0 20px 48px; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 0 24px; }
 
-header.top { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; padding: 22px 0 14px; }
-.mark { font: 700 34px/1 var(--display); letter-spacing: .02em; text-transform: uppercase; display: flex; align-items: center; gap: 10px; margin: 0; }
-.mark i { width: 22px; height: 22px; border-radius: 50%; background: var(--ball); display: inline-block; position: relative; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
-.mark i::before, .mark i::after { content: ""; position: absolute; top: 2px; bottom: 2px; width: 12px; border: 2px solid #fff; border-radius: 50%; }
-.mark i::before { left: -7px; border-left-color: transparent; border-top-color: transparent; border-bottom-color: transparent; }
-.mark i::after { right: -7px; border-right-color: transparent; border-top-color: transparent; border-bottom-color: transparent; }
-.tag { color: var(--muted); margin: 0; }
-.proto { margin-left: auto; font-size: 13px; color: var(--muted); border: 1px solid var(--rule); border-radius: 999px; padding: 2px 10px; }
+/* ---------- top bar */
+.top { position: sticky; top: 0; z-index: 20; background: rgba(245,247,250,.86); backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--line); }
+.top .wrap { display: flex; align-items: center; gap: 18px; height: 64px; }
+.top .short { display: none; }
+.brand { white-space: nowrap; display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 19px; letter-spacing: -.02em; text-decoration: none; color: var(--ink); }
+.brand svg { width: 28px; height: 28px; }
+.top nav { display: flex; gap: 4px; margin-left: 12px; }
+.top nav a { color: var(--ink-2); text-decoration: none; font-weight: 500; padding: 8px 12px; border-radius: 10px; }
+.top nav a:hover { background: #e9edf3; }
+.top .spacer { flex: 1; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 12px; padding: 11px 18px; font-weight: 700; background: var(--ink); color: #fff; text-decoration: none; white-space: nowrap; transition: transform .08s ease, background .15s; }
+.btn:hover { background: #1b2c43; }
+.btn:active { transform: translateY(1px); }
+.btn.ball { background: var(--ball); color: var(--ink); }
+.btn.ball:hover { background: #cfe838; }
+.btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+.btn.ghost:hover { background: #fff; border-color: #cdd5df; }
+.btn svg { width: 18px; height: 18px; }
 
-.toolbar { display: flex; gap: 12px 18px; align-items: center; flex-wrap: wrap; background: var(--card); border: 1px solid var(--rule); border-radius: 12px; padding: 12px 14px; }
-.btn { display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 9px; padding: 10px 16px; font-weight: 700; cursor: pointer; background: var(--court); color: #fff; }
-.btn:hover { background: var(--court-deep); }
-.btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--rule); }
-.btn.ghost:hover { border-color: var(--muted); }
-.field { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
-.field select { border: 1px solid var(--rule); background: var(--card); border-radius: 8px; padding: 7px 8px; }
-.chips { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 14px; color: var(--muted); }
-.chip { border: 1px solid var(--rule); background: var(--paper); border-radius: 999px; padding: 6px 12px; cursor: pointer; font-size: 14px; }
-.chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+/* ---------- hero */
+.hero { padding: 34px 0 18px; display: grid; grid-template-columns: 1fr auto; gap: 24px; align-items: end; }
+.hero h1 { font-size: clamp(28px, 4vw, 44px); line-height: 1.08; letter-spacing: -.035em; margin: 0 0 10px; font-weight: 800; }
+.hero h1 em { font-style: normal; background: linear-gradient(transparent 62%, var(--ball) 62%); }
+.hero p { margin: 0; color: var(--ink-2); font-size: 17px; max-width: 640px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); background: #fff; border: 1px solid var(--line); padding: 5px 11px; border-radius: 999px; }
+.chip svg { width: 15px; height: 15px; color: var(--great); }
+.hero-cta { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
 
-.grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); gap: 18px; margin-top: 18px; align-items: start; }
-@media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
-.card { background: var(--card); border: 1px solid var(--rule); border-radius: 14px; }
+/* ---------- main grid */
+.main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(340px, 1fr); gap: 22px; align-items: start; padding-bottom: 40px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
 
-/* viewer */
-.viewer { padding: 14px; display: grid; gap: 12px; }
-.stage { position: relative; display: flex; justify-content: center; background: var(--court-deep); border-radius: 10px; overflow: hidden; }
-.stage canvas { display: block; }
-.stage.drag { outline: 3px dashed var(--ball); outline-offset: -8px; }
-.badge { position: absolute; left: 10px; top: 10px; background: rgba(10,20,35,.72); color: #fff; font-size: 13px; padding: 4px 10px; border-radius: 999px; }
-.phase-now { position: absolute; right: 10px; bottom: 10px; font: 700 20px/1 var(--display); letter-spacing: .04em; text-transform: uppercase; color: var(--ball); background: rgba(10,20,35,.72); padding: 6px 10px; border-radius: 8px; }
-.overlay { position: absolute; inset: 0; display: none; place-items: center; background: rgba(10,20,35,.82); color: #fff; text-align: center; padding: 24px; }
-.overlay.show { display: grid; }
-.overlay h3 { font: 700 24px/1.1 var(--display); text-transform: uppercase; letter-spacing: .03em; margin: 0 0 8px; }
-.overlay p { margin: 0 auto 14px; max-width: 46ch; color: #d8e0ea; }
-.bar { height: 8px; width: min(320px, 70vw); background: rgba(255,255,255,.18); border-radius: 99px; overflow: hidden; margin: 0 auto; }
-.bar > span { display: block; height: 100%; width: 0; background: var(--ball); transition: width .15s; }
+/* ---------- video stage */
+.player { overflow: hidden; }
+.stage { position: relative; background: var(--stage); aspect-ratio: 16 / 9; max-height: 72vh; width: 100%; user-select: none; }
+.stage.portrait { aspect-ratio: 9 / 12; }
+.stage video, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stage video { object-fit: contain; }
+.stage canvas { pointer-events: none; }
+.tag-row { position: absolute; left: 14px; right: 14px; top: 14px; display: flex; gap: 8px; align-items: flex-start; pointer-events: none; }
+.tag { pointer-events: auto; display: inline-flex; align-items: center; gap: 7px; background: rgba(11,23,38,.72); color: #fff; backdrop-filter: blur(6px); border-radius: 999px; padding: 6px 12px; font-size: 12.5px; font-weight: 600; letter-spacing: .01em; }
+.tag .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ball); }
+.tag.phase { font-size: 15px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 7px 14px; transition: background .2s; }
+.tag.phase.flash { background: var(--ball); color: var(--ink); }
+.tag-row .grow { flex: 1; }
+.legend { position: absolute; left: 14px; bottom: 12px; display: flex; gap: 12px; font-size: 12px; font-weight: 600; color: #e9eef5; background: rgba(11,23,38,.6); padding: 5px 10px; border-radius: 999px; pointer-events: none; }
+.legend i { display: inline-block; width: 14px; height: 4px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
 
-.controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 9px; border: 1px solid var(--rule); background: var(--paper); cursor: pointer; }
-.icon svg { width: 18px; height: 18px; fill: currentColor; }
-.time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; min-width: 92px; }
-.toggles { margin-left: auto; display: flex; gap: 14px; flex-wrap: wrap; font-size: 14px; }
-.toggles label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
-.toggles input { accent-color: var(--court); width: 16px; height: 16px; }
-.toggles select { border: 1px solid var(--rule); background: var(--card); border-radius: 8px; padding: 5px 6px; }
-.pro { grid-column: 1 / -1; font-size: 13px; color: var(--ink); display: flex; gap: 6px; align-items: baseline; }
-.pro b { font-size: 10px; letter-spacing: .08em; background: var(--ink); color: var(--paper); border-radius: 4px; padding: 1px 5px; }
+.busy { position: absolute; inset: 0; display: none; place-items: center; background: rgba(11,23,38,.78); color: #fff; text-align: center; padding: 24px; z-index: 3; }
+.busy.on { display: grid; }
+.busy h3 { margin: 0 0 6px; font-size: 20px; letter-spacing: -.01em; }
+.busy p { margin: 0 auto 16px; color: #c5cfdb; max-width: 420px; font-size: 14px; }
+.meter { width: min(360px, 70vw); height: 8px; border-radius: 99px; background: rgba(255,255,255,.15); overflow: hidden; margin: 0 auto; }
+.meter span { display: block; height: 100%; width: 0; background: var(--ball); border-radius: 99px; transition: width .2s; }
+.busy .acts { display: flex; gap: 8px; justify-content: center; margin-top: 16px; flex-wrap: wrap; }
+.busy .btn.ghost { color: #fff; border-color: rgba(255,255,255,.3); }
+.busy .btn.ghost:hover { background: rgba(255,255,255,.08); }
 
-.timeline { position: relative; padding: 4px 0 46px; cursor: pointer; touch-action: none; }
-.track { height: 10px; background: var(--paper); border: 1px solid var(--rule); border-radius: 99px; position: relative; }
-.fill { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in srgb, var(--court) 30%, transparent); border-radius: 99px; }
-.head { position: absolute; top: -5px; width: 4px; height: 20px; margin-left: -2px; background: var(--ink); border-radius: 2px; }
-.pm { position: absolute; top: 0; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; border: 0; padding: 0; cursor: pointer; }
-.pm::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--card); border: 2px solid var(--court); margin-top: 0; }
-.pm span { pointer-events: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
-.pm:nth-child(even) span { margin-top: 15px; }
-.pm.on::before { background: var(--ball); border-color: var(--ink); }
-.pm.on span { color: var(--ink); font-weight: 700; }
-.readout { display: flex; gap: 18px; flex-wrap: wrap; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.readout b { color: var(--ink); }
+/* ---------- controls */
+.controls { display: flex; align-items: center; gap: 10px; padding: 12px 14px 4px; flex-wrap: wrap; }
+.icon { width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: #fff; display: grid; place-items: center; }
+.icon:hover { border-color: #c9d2dd; }
+.icon { padding: 0; }
+.icon svg { display: block; width: 20px; height: 20px; fill: var(--ink); }
+.icon.primary { background: var(--ink); border-color: var(--ink); }
+.icon.primary svg { fill: #fff; }
+.icon.primary .i-pause, .icon.primary.playing .i-play { display: none; }
+.icon.primary.playing .i-pause { display: block; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 12px; padding: 3px; background: #fff; }
+.seg button { border: 0; background: transparent; padding: 6px 10px; border-radius: 9px; font-weight: 600; font-size: 13px; color: var(--ink-2); }
+.seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.controls .time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; min-width: 84px; }
+.controls .grow { flex: 1; }
+.toggle { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 11px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.toggle[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); background: #eef2f7; }
+.toggle i { width: 9px; height: 9px; border-radius: 50%; }
 
-/* results */
-.results { padding: 18px; display: grid; gap: 18px; }
-.res-head { display: flex; align-items: center; gap: 16px; }
-.score { width: 92px; height: 92px; flex: none; position: relative; }
-.score svg { width: 100%; height: 100%; transform: rotate(-90deg); }
-.score b { position: absolute; inset: 0; display: grid; place-items: center; font: 700 38px/1 var(--display); font-variant-numeric: tabular-nums; }
-.res-head h2 { font: 700 28px/1.05 var(--display); text-transform: uppercase; letter-spacing: .02em; margin: 0; text-wrap: balance; }
-.res-head p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
-.sec-t { font: 700 15px/1 var(--display); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 8px; }
-.focus-card { border-left: 4px solid var(--focus); background: color-mix(in srgb, var(--focus) 7%, var(--card)); border-radius: 0 10px 10px 0; padding: 12px 14px; display: grid; gap: 6px; }
-.focus-card + .focus-card { margin-top: 10px; }
-.focus-card.good { border-left-color: var(--good); background: color-mix(in srgb, var(--good) 8%, var(--card)); }
-.focus-card h4 { margin: 0; font-size: 17px; }
-.focus-card p { margin: 0; }
-.focus-card .drill { font-size: 14px; color: var(--muted); }
-.focus-card .drill b { color: var(--ink); }
-.link { background: none; border: 0; padding: 0; color: var(--court); font-weight: 700; cursor: pointer; justify-self: start; text-decoration: underline; text-underline-offset: 3px; }
-:root[data-theme="dark"] .link { color: #8db8ff; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .link { color: #8db8ff; } }
-.allgood { border-left: 4px solid var(--great); padding: 10px 14px; background: color-mix(in srgb, var(--great) 8%, var(--card)); border-radius: 0 10px 10px 0; }
+/* timeline with phase markers */
+.timeline { position: relative; height: 54px; margin: 6px 14px 4px; cursor: pointer; touch-action: none; }
+.timeline .track { position: absolute; left: 0; right: 0; top: 10px; height: 6px; border-radius: 99px; background: #e6ebf1; }
+.timeline .serve { position: absolute; top: 10px; height: 6px; background: #cfd8e3; border-radius: 99px; }
+.timeline .fill { position: absolute; left: 0; top: 10px; height: 6px; border-radius: 99px; background: var(--ink); }
+.timeline .head { position: absolute; top: 5px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: #fff; border: 3px solid var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,.2); }
+.timeline .mk { position: absolute; top: 26px; transform: translateX(-50%); border: 0; background: transparent; padding: 0; font-size: 11.5px; font-weight: 700; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 2px; text-transform: uppercase; letter-spacing: .04em; }
+.timeline .mk::before { content: ""; width: 2px; height: 10px; background: #b8c3d1; border-radius: 2px; margin-top: -12px; margin-bottom: 2px; }
+.timeline .mk.cur { color: var(--ink); }
+.timeline .mk.cur::before { background: var(--ink); }
 
-.checks { list-style: none; margin: 0; padding: 0; display: grid; }
-.checks li { border-top: 1px solid var(--rule); }
-.checks button { width: 100%; text-align: left; background: none; border: 0; padding: 10px 2px; cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; }
-.checks button:hover .cn { text-decoration: underline; text-underline-offset: 3px; }
-.cn { font-weight: 700; }
-.pill { font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 99px; color: #fff; }
-.pill.great { background: var(--great); } .pill.good { background: var(--good); } .pill.focus { background: var(--focus); }
-.cbar { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 34px; gap: 10px; align-items: center; }
-.cbar i { height: 6px; background: var(--paper); border: 1px solid var(--rule); border-radius: 99px; overflow: hidden; display: block; }
-.cbar i span { display: block; height: 100%; }
-.cbar em { font-style: normal; font-variant-numeric: tabular-nums; text-align: right; font-size: 14px; }
-.cd { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.stat { background: var(--paper); border-radius: 10px; padding: 10px; }
-.stat b { display: block; font: 700 24px/1 var(--display); font-variant-numeric: tabular-nums; }
-.stat span { font-size: 12px; color: var(--muted); }
-.warn { font-size: 14px; background: color-mix(in srgb, var(--good) 10%, var(--card)); border: 1px solid color-mix(in srgb, var(--good) 40%, var(--rule)); border-radius: 10px; padding: 10px 12px; }
+/* key-frame strip */
+.strip { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; padding: 6px 14px 14px; }
+.kf { border: 2px solid transparent; border-radius: 12px; overflow: hidden; background: var(--stage); padding: 0; position: relative; aspect-ratio: 4 / 3; }
+.kf canvas { width: 100%; height: 100%; display: block; }
+.kf span { position: absolute; left: 6px; bottom: 6px; font-size: 10.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: #fff; background: rgba(11,23,38,.7); padding: 2px 7px; border-radius: 99px; }
+.kf.cur { border-color: var(--ball); }
+.kf:hover { border-color: #9fb0c4; }
 
-/* lower info */
-.info { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 18px; margin-top: 18px; }
-@media (max-width: 760px) { .info { grid-template-columns: 1fr; } }
-.info .card { padding: 18px; }
-.info h3 { font: 700 22px/1.1 var(--display); text-transform: uppercase; letter-spacing: .02em; margin: 0 0 10px; }
-.info ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
-.pipe { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 8px; counter-reset: s; }
-@media (max-width: 480px) { .pipe { grid-template-columns: repeat(2, 1fr); } }
-.pipe div { background: var(--paper); border-radius: 10px; padding: 10px; font-size: 14px; }
-.pipe div b { display: block; font: 700 17px/1.1 var(--display); text-transform: uppercase; letter-spacing: .03em; margin-bottom: 4px; }
-.note { font-size: 14px; color: var(--muted); margin: 12px 0 0; }
-@media (prefers-reduced-motion: reduce) { .bar > span { transition: none; } }
+/* ---------- results column */
+.side { display: grid; gap: 16px; }
+.score-card { padding: 20px; display: grid; grid-template-columns: auto 1fr; gap: 18px; align-items: center; }
+.ring { width: 112px; height: 112px; position: relative; }
+.ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring .num { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+.ring .num b { font-size: 38px; line-height: 1; letter-spacing: -.04em; font-weight: 800; }
+.ring .num small { display: block; font-size: 11px; color: var(--muted); font-weight: 600; margin-top: 2px; }
+.score-card h2 { margin: 0 0 4px; font-size: 20px; letter-spacing: -.02em; }
+.score-card p { margin: 0; color: var(--ink-2); font-size: 14px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.meta span { font-size: 12px; font-weight: 600; color: var(--ink-2); background: var(--paper); border: 1px solid var(--line); padding: 3px 9px; border-radius: 99px; }
+.meta select { border: 0; background: transparent; font-weight: 700; padding: 0; }
+
+.fix { padding: 18px 20px; border-left: 5px solid var(--focus); }
+.fix.good { border-left-color: var(--great); }
+.fix .kicker { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--focus); }
+.fix.good .kicker { color: var(--great); }
+.fix h3 { margin: 4px 0 6px; font-size: 18px; letter-spacing: -.01em; }
+.fix p { margin: 0 0 10px; color: var(--ink-2); }
+.drill { background: var(--paper); border-radius: 12px; padding: 10px 12px; font-size: 14px; color: var(--ink-2); }
+.drill b { color: var(--ink); }
+.fix .row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.fix .row .btn { padding: 8px 14px; font-size: 14px; }
+
+.checks { padding: 8px 8px; }
+.checks h3 { margin: 10px 12px 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.check { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 11px 12px; border-radius: 12px; border: 0; background: transparent; text-align: left; width: 100%; }
+.check:hover, .check.cur { background: var(--paper); }
+.check .name { font-weight: 700; }
+.check .val { font-weight: 800; font-variant-numeric: tabular-nums; }
+.check .bar { grid-column: 1 / -1; height: 6px; border-radius: 99px; background: #e9edf2; overflow: hidden; margin: 6px 0 4px; }
+.check .bar span { display: block; height: 100%; border-radius: 99px; }
+.check .detail { grid-column: 1 / -1; font-size: 13px; color: var(--ink-2); }
+.check .pro { grid-column: 1 / -1; font-size: 12px; color: var(--muted); }
+.s-unknown { color: var(--ink-3, #8a94a3); font-weight: 600; } .s-great { color: var(--great); } .s-good { color: var(--good); } .s-focus { color: var(--focus); }
+.bg-great { background: var(--great); } .bg-good { background: var(--good); } .bg-focus { background: var(--focus); }
+
+.note { padding: 14px 16px; font-size: 13.5px; color: var(--ink-2); display: flex; gap: 10px; }
+.note svg { flex: none; width: 20px; height: 20px; color: var(--good); margin-top: 1px; }
+.note.info svg { color: var(--accent); }
+
+/* ---------- how-to + privacy */
+.band { padding: 34px 0 10px; }
+.band h2 { font-size: 26px; letter-spacing: -.03em; margin: 0 0 6px; }
+.band > .wrap > p { color: var(--ink-2); margin: 0 0 18px; max-width: 720px; }
+.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.tip { padding: 18px; }
+.tip .n { width: 30px; height: 30px; border-radius: 10px; background: var(--ball); display: grid; place-items: center; font-weight: 800; margin-bottom: 10px; }
+.tip h4 { margin: 0 0 4px; font-size: 15.5px; }
+.tip p { margin: 0; color: var(--ink-2); font-size: 14px; }
+.how { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+footer { color: var(--muted); font-size: 13px; padding: 30px 0 40px; border-top: 1px solid var(--line); margin-top: 30px; }
+footer a { color: inherit; }
+
+.drop { position: fixed; inset: 0; z-index: 50; background: rgba(21,87,214,.12); border: 4px dashed var(--accent); display: none; place-items: center; font-size: 22px; font-weight: 800; color: var(--accent); }
+.drop.on { display: grid; }
+
+@media (max-width: 1020px) {
+  .main { grid-template-columns: 1fr; }
+  .grid4 { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 680px) {
+  .wrap { padding: 0 14px; }
+  .top nav { display: none; }
+  .top .long { display: none; } .top .short { display: inline; }
+  .hero { grid-template-columns: 1fr; padding-top: 22px; }
+  .hero-cta { justify-content: flex-start; }
+  .strip { grid-template-columns: repeat(3, 1fr); }
+  .grid4, .how { grid-template-columns: 1fr; }
+  .controls .time { display: none; }
+  .legend { display: none; }
+  .score-card { grid-template-columns: 1fr; justify-items: start; }
+}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header class="top">
-    <h1 class="mark"><i aria-hidden="true"></i>First Serve</h1>
-    <p class="tag">A free serve check from a phone video</p>
-    <span class="proto">Prototype v0.2</span>
-  </header>
-
-  <section class="toolbar" aria-label="Choose a serve">
-    <label class="btn" for="file">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3l5 5h-3v6h-4V8H7l5-5zM5 18h14v2H5z"/></svg>
-      Upload a serve video
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#" aria-label="First Serve home">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="#d9f24a"/><path d="M5 9c6 3 6 11 0 14M27 9c-6 3-6 11 0 14" stroke="#fff" stroke-width="2.4" fill="none"/></svg>
+      First Serve
+    </a>
+    <nav aria-label="Sections">
+      <a href="#film">How to film</a>
+      <a href="#how">How it works</a>
+      <a href="#privacy">Privacy</a>
+    </nav>
+    <span class="spacer"></span>
+    <label class="btn ball" for="file">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>
+      <span class="long">Analyze my serve</span><span class="short">Analyze</span>
     </label>
     <input id="file" class="sr" type="file" accept="video/*">
-    <div class="field"><label for="hand">Hitting hand</label>
-      <select id="hand"><option value="auto">Detect</option><option value="right">Right</option><option value="left">Left</option></select>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <div>
+      <h1>See your serve the way a <em>coach</em> does.</h1>
+      <p>Film one serve on any phone. First Serve draws your body on the video, finds each part of the serve, and gives you one thing to fix with a drill you can do with just a racket, balls and a fence.</p>
+      <div class="chips">
+        <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 4v5c0 4.5-3 8-7 9-4-1-7-4.5-7-9V7z"/></svg>Video never leaves your device</span>
+        <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>Free, no account, no daily limit</span>
+        <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>Works on Android and iPhone</span>
+      </div>
     </div>
-    <div class="chips" role="group" aria-label="Sample serves">
-      <span>Try a sample:</span>
-      <button class="chip" data-sample="beginner" aria-pressed="false">Beginner</button>
-      <button class="chip" data-sample="intermediate" aria-pressed="false">Intermediate</button>
-      <button class="chip" data-sample="advanced" aria-pressed="false">Advanced junior</button>
+    <div class="hero-cta">
+      <button class="btn ghost" id="demoBtn" type="button">Watch the demo serve</button>
     </div>
   </section>
 
-  <main class="grid">
-    <section class="card viewer" aria-label="Serve viewer">
+  <section class="main">
+    <div class="card player">
       <div class="stage" id="stage">
-        <canvas id="cv" aria-label="Serve with body points drawn on top"></canvas>
-        <span class="badge" id="badge">Sample serve</span>
-        <span class="phase-now" id="phaseNow">Ready</span>
-        <div class="overlay" id="overlay" role="status" aria-live="polite">
+        <video id="video" playsinline muted preload="auto"></video>
+        <canvas id="cv"></canvas>
+        <div class="tag-row">
+          <span class="tag phase" id="phaseTag">Ready</span>
+          <span class="grow"></span>
+          <span class="tag" id="srcTag"><span class="dot"></span><span id="srcText">Demo serve</span></span>
+        </div>
+        <div class="legend" aria-hidden="true"><span><i style="background:#d9f24a"></i>Racket arm</span><span><i style="background:#5fd4ff"></i>Toss arm</span><span><i style="background:#ff9f5a"></i>Front leg</span></div>
+        <div class="busy" id="busy" role="status" aria-live="polite">
           <div>
-            <h3 id="ovTitle">Finding body points</h3>
-            <p id="ovText">This runs on your device. Your video is not uploaded anywhere.</p>
-            <div class="bar" id="ovBar"><span id="ovFill"></span></div>
-            <div id="ovActions" style="display:flex;gap:8px;justify-content:center;margin-top:14px"></div>
+            <h3 id="busyTitle">Loading the demo</h3>
+            <p id="busyText">One moment.</p>
+            <div class="meter"><span id="busyFill"></span></div>
+            <div class="acts" id="busyActs"></div>
           </div>
         </div>
       </div>
-
       <div class="controls">
-        <button class="icon" id="play" aria-label="Play"><svg viewBox="0 0 24 24" id="playIco"><path d="M8 5v14l11-7z"/></svg></button>
+        <button class="icon primary" id="play" aria-label="Play"><svg viewBox="0 0 24 24" class="i-play"><path d="M8 5v14l11-7z"/></svg><svg viewBox="0 0 24 24" class="i-pause"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
         <button class="icon" id="back" aria-label="Back one frame"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zM9.5 12l8.5 6V6z"/></svg></button>
         <button class="icon" id="fwd" aria-label="Forward one frame"><svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
-        <div class="field"><label for="speed">Speed</label>
-          <select id="speed"><option value="0.25">¼×</option><option value="0.5" selected>½×</option><option value="1">1×</option></select>
+        <div class="seg" role="group" aria-label="Playback speed" id="speed">
+          <button data-v="0.25">¼×</button><button data-v="0.5" aria-pressed="true">½×</button><button data-v="1">1×</button>
         </div>
-        <span class="time" id="time">0.00 / 0.00 s</span>
-        <div class="toggles">
-          <label><input type="checkbox" id="tSkel" checked> Body points</label>
-          <label><input type="checkbox" id="tAng" checked> Angles</label>
-          <label for="cmp" style="gap:8px">Compare <select id="cmp"><option value="off">Off</option><option value="overlay">Overlay model</option><option value="side" selected>Side by side</option></select></label>
-        </div>
+        <span class="time" id="time">0.00 s</span>
+        <span class="grow"></span>
+        <button class="toggle" id="tSkel" aria-pressed="true"><i style="background:#fff;border:2px solid #0b1726"></i>Body</button>
+        <button class="toggle" id="tAng" aria-pressed="true"><i style="background:#ff9f5a"></i>Angles</button>
+        <button class="toggle" id="tPath" aria-pressed="true"><i style="background:#d9f24a"></i>Racket path</button>
       </div>
-
-      <div class="timeline" id="timeline" role="slider" tabindex="0" aria-label="Serve timeline" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-        <div class="track"><div class="fill" id="fill"></div><div class="head" id="head"></div></div>
+      <div class="timeline" id="timeline" role="slider" tabindex="0" aria-label="Video position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="track"></div><div class="serve" id="serveSpan"></div><div class="fill" id="fill"></div><div class="head" id="head"></div>
         <div id="marks"></div>
       </div>
-      <div class="readout" id="readout"></div>
-    </section>
-
-    <section class="card results" id="results" aria-live="polite"></section>
-  </main>
-
-  <section class="info">
-    <div class="card">
-      <h3>How to film your serve</h3>
-      <ol>
-        <li>Turn the phone sideways and prop it on a bag or fence at about waist height.</li>
-        <li>Stand it off to the side of the court, about 4 big steps away, level with the baseline.</li>
-        <li>Fit the whole body in the picture, with room above the head for the reach.</li>
-        <li>Film one serve per clip. Slow-motion or 60 fps makes contact easier to catch.</li>
-      </ol>
+      <div class="strip" id="strip" aria-label="Key moments"></div>
     </div>
-    <div class="card">
-      <h3>How it works</h3>
-      <div class="pipe">
-        <div><b>Video</b>Phone clip, about 2 to 6 seconds.</div>
-        <div><b>Body points</b>33 points per frame from a pose model, on your device.</div>
-        <div><b>Phases</b>Finds the toss, trophy, racket drop, contact and finish.</div>
-        <div><b>Checks</b>Six measurements, scaled to your height, turned into tips and drills.</div>
+
+    <aside class="side" id="side" aria-live="polite"></aside>
+  </section>
+
+  <section class="band" id="film">
+    <div class="wrap" style="padding:0">
+      <h2>How to film your serve</h2>
+      <p>Thirty seconds of setup makes the results much more accurate.</p>
+      <div class="grid4">
+        <div class="card tip"><div class="n">1</div><h4>Film from the side</h4><p>Stand the phone on the side fence, level with the player, so you see them side-on as they hit toward the net.</p></div>
+        <div class="card tip"><div class="n">2</div><h4>Head to feet in frame</h4><p>Leave room above the head for the racket at contact. Turn the phone sideways for more room.</p></div>
+        <div class="card tip"><div class="n">3</div><h4>Keep the phone still</h4><p>Lean it on a bag or a water bottle. Don't follow the ball with the camera.</p></div>
+        <div class="card tip"><div class="n">4</div><h4>One serve per clip</h4><p>Start just before the toss and stop after the follow-through. Slow motion (60 fps or more) helps.</p></div>
       </div>
-      <p class="note">Sample serves are computer-generated motion, so you can see how the checks react to different serves. Scores are coaching hints, not a ranking.</p>
     </div>
   </section>
-</div>
+
+  <section class="band" id="how">
+    <div class="wrap" style="padding:0">
+      <h2>How it works</h2>
+      <p>Everything below happens inside your browser. Nothing is sent to a server.</p>
+      <div class="how">
+        <div class="card tip"><div class="n">A</div><h4>Find the body</h4><p>Google's free MediaPipe pose model finds 33 body points in every frame of your clip, right on your phone.</p></div>
+        <div class="card tip"><div class="n">B</div><h4>Find the serve</h4><p>The toss, trophy pose, racket drop, contact and finish are found from how your arms and hips move.</p></div>
+        <div class="card tip"><div class="n">C</div><h4>Score six checks</h4><p>Knee bend, toss arm, trophy pose, reach, leg drive and follow-through are compared with values measured on real players in research studies.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="band" id="privacy">
+    <div class="wrap" style="padding:0">
+      <h2>Privacy</h2>
+      <p>First Serve is built for young players, so it is private by design. Your video is opened by your own browser and analysed there. It is never uploaded, there are no accounts, and nothing is saved unless you choose to. You can turn off Wi-Fi after the page loads and it still works.</p>
+    </div>
+  </section>
+
+  <footer>
+    <div>First Serve is a free project for kids in public and low-cost tennis programs. Scores are guidance from a camera, not a coach's judgement.</div>
+    <div id="credit" style="margin-top:6px"></div>
+  </footer>
+</main>
+<div class="drop" id="drop">Drop your serve video</div>
 
 <script>
 /*@inline engine.js*/
 </script>
 <script>
-/*@inline render.js*/
+/*@inline pose.js*/
 </script>
 <script>
-/*@inline pose.js*/
+/*@inline overlay.js*/
 </script>
 <script>
 /*@inline app.js*/

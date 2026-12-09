@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Inlines src/engine.js, src/render.js, src/pose.js and src/app.js into src/app.html
-// and writes the single-file app to first-serve.html.
+// Inlines src/engine.js, src/pose.js, src/overlay.js and src/app.js into src/app.html
+// and writes the single-file app to first-serve.html (and index.html for the website).
 //   node build.js
 'use strict';
 const fs = require('fs');
@@ -21,9 +21,10 @@ html = html.replace(/\/\*@inline ([\w.-]+)\*\//g, (_, name) => {
   return code.replace(/\s+$/, '');
 });
 
-for (const need of ['engine.js', 'render.js', 'pose.js', 'app.js']) {
+for (const need of ['engine.js', 'pose.js', 'overlay.js', 'app.js']) {
   if (!used.includes(need)) throw new Error(`app.html has no /*@inline ${need}*/ marker`);
 }
 
 fs.writeFileSync(OUT, html);
+fs.writeFileSync(path.join(__dirname, 'index.html'), html);
 console.log(`Built ${path.basename(OUT)} (${(Buffer.byteLength(html) / 1024).toFixed(1)} KB) from ${used.join(', ')}`);
