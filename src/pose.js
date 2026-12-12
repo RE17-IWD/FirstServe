@@ -5,18 +5,16 @@
    ========================================================================== */
 (function (root) {
   'use strict';
-  // The hosted site serves its own copy of the library, wasm and model (see tools/site.js), so
-  // it keeps working if a CDN is blocked (school networks often block them). The CDN is the fallback.
+  // The library, wasm and model are always loaded from this site (tools/site.js copies them in),
+  // never from a CDN. Two reasons: the page holds a child's video, so we don't run code from a
+  // third party next to it (the page's Content-Security-Policy blocks other hosts anyway), and
+  // school networks often block CDNs. Pages served from somewhere else (dev tools) can point
+  // window.FS_ASSET_BASE at the folder that holds vendor/ and models/.
   const VERSION = '0.10.32';
-  const MP_LOCAL = 'vendor/tasks-vision';
-  const MP_CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.32';
-  const MODEL_LOCAL = 'models/pose_landmarker_full.task';
-  const MODEL_CDN = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task';
-  let MP = MP_CDN, MODEL = MODEL_CDN;
-  const abs = (p) => new URL(p, (typeof document !== 'undefined' && document.baseURI) || 'http://localhost/').href;
-  async function exists(url) {
-    try { const r = await fetch(url, { method: 'HEAD' }); return r.ok; } catch (e) { return false; }
-  }
+  const BASE = (typeof root.FS_ASSET_BASE === 'string' && root.FS_ASSET_BASE) || '';
+  const abs = (p) => new URL(BASE + p, (typeof document !== 'undefined' && document.baseURI) || 'http://localhost/').href;
+  const MP = abs('vendor/tasks-vision');
+  const MODEL = abs('models/pose_landmarker_full.task');
   const SAMPLE_FPS = 30, MAX_SECONDS = 12, MIN_CONFIDENCE = 0.5;
   const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 
@@ -26,8 +24,6 @@
   let lib = null, delegateOk = null;
   async function getLandmarker(opts = {}) {
     if (!lib) {
-      if (await exists(abs(MP_LOCAL + '/vision_bundle.mjs'))) MP = abs(MP_LOCAL);
-      if (await exists(abs(MODEL_LOCAL))) MODEL = abs(MODEL_LOCAL);
       const vision = await timeout(import(MP + '/vision_bundle.mjs'), 20000);
       const files = await timeout(vision.FilesetResolver.forVisionTasks(MP + '/wasm'), 20000);
       lib = { vision, files };
@@ -42,15 +38,26 @@
     catch (e) { const l = await timeout(make('CPU'), 30000); delegateOk = 'CPU'; return l; }
   }
 
-  const seekVideo = (v, t) => new Promise((res) => { const h = () => { v.removeEventListener('seeked', h); res(); }; v.addEventListener('seeked', h); v.currentTime = t; });
+  // Seeks and waits for the frame. Gives up after a few seconds (a broken file or a swapped
+  // video src can mean 'seeked' never fires), so the app can't hang on the progress screen.
+  const seekVideo = (v, t, ms = 5000) => new Promise((res, rej) => {
+    const done = (ok) => { clearTimeout(timer); v.removeEventListener('seeked', h); ok ? res() : rej(new Error('The video stopped responding while we read it.')); };
+    const h = () => done(true);
+    const timer = setTimeout(() => done(false), ms);
+    v.addEventListener('seeked', h);
+    v.currentTime = t;
+  });
 
   // Samples the video on a fixed 30 fps grid by seeking, and runs the pose model on each frame.
   // Returns { aspect, duration, frames: [{ t, lm: [{x, y, v}] | null }] } with x scaled by width/height.
-  async function extractFrames(video, lmk, onProgress) {
+  // isCancelled (optional): checked before every frame; when it returns true we stop early.
+  async function extractFrames(video, lmk, onProgress, isCancelled) {
     const aspect = video.videoWidth / video.videoHeight, dur = Math.min(video.duration, MAX_SECONDS);
     const frames = [];
     for (let t = 0; t < dur; t += 1 / SAMPLE_FPS) {
+      if (isCancelled && isCancelled()) break;
       await seekVideo(video, t);
+      if (isCancelled && isCancelled()) break;
       const r = lmk.detectForVideo(video, Math.round(t * 1000) + 1);
       const p = r.landmarks && r.landmarks[0];
       frames.push({ t, lm: p ? p.map((q) => ({ x: q.x * aspect, y: q.y, v: q.visibility ?? 1 })) : null });
@@ -59,7 +66,7 @@
     return { aspect, duration: dur, frames };
   }
 
-  const api = { VERSION, get MP() { return MP; }, get MODEL() { return MODEL; }, SAMPLE_FPS, MAX_SECONDS, getLandmarker, extractFrames, seekVideo };
+  const api = { VERSION, MP, MODEL, SAMPLE_FPS, MAX_SECONDS, getLandmarker, extractFrames, seekVideo };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FSPose = api;
 })(typeof window !== 'undefined' ? window : globalThis);
