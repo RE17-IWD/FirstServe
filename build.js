@@ -25,6 +25,14 @@ for (const need of ['engine.js', 'pose.js', 'overlay.js', 'app.js']) {
   if (!used.includes(need)) throw new Error(`app.html has no /*@inline ${need}*/ marker`);
 }
 
+// Content-Security-Policy: allow exactly these inline scripts (by hash) and nothing else, so a
+// script injected into the page, or loaded from another site, can't run and read the video.
+const crypto = require('crypto');
+const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+  .map((m) => `'sha256-${crypto.createHash('sha256').update(m[1], 'utf8').digest('base64')}'`);
+if (!html.includes('/*@script-hashes*/')) throw new Error('app.html has no /*@script-hashes*/ marker in its CSP');
+html = html.replace('/*@script-hashes*/', hashes.join(' '));
+
 fs.writeFileSync(OUT, html);
 fs.writeFileSync(path.join(__dirname, 'index.html'), html);
 console.log(`Built ${path.basename(OUT)} (${(Buffer.byteLength(html) / 1024).toFixed(1)} KB) from ${used.join(', ')}`);

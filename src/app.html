@@ -7,9 +7,9 @@
 <meta name="description" content="Film a tennis serve on any phone. First Serve draws the body points on your video, finds each part of the serve and gives one kid-friendly fix with a drill. Free, and your video never leaves your device.">
 <meta name="theme-color" content="#0b1726">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23d9f24a'/%3E%3Cpath d='M5 9c6 3 6 11 0 14M27 9c-6 3-6 11 0 14' stroke='%23fff' stroke-width='2.4' fill='none'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<!-- No third-party requests: no web fonts, CDNs or analytics. build.js fills in the script hashes. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' /*@script-hashes*/; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <style>
 :root {
   --ink: #0b1726;
@@ -29,7 +29,7 @@
   --accent: #1557d6;
   --radius: 18px;
   --shadow: 0 1px 2px rgba(11,23,38,.06), 0 8px 24px rgba(11,23,38,.06);
-  --font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
@@ -309,7 +309,7 @@ footer a { color: inherit; }
   <section class="band" id="how">
     <div class="wrap" style="padding:0">
       <h2>How it works</h2>
-      <p>Everything below happens inside your browser. Nothing is sent to a server.</p>
+      <p>Everything below happens inside your browser. Your video is never sent to a server.</p>
       <div class="how">
         <div class="card tip"><div class="n">A</div><h4>Find the body</h4><p>Google's free MediaPipe pose model finds 33 body points in every frame of your clip, right on your phone.</p></div>
         <div class="card tip"><div class="n">B</div><h4>Find the serve</h4><p>The toss, trophy pose, racket drop, contact and finish are found from how your arms and hips move.</p></div>
@@ -321,7 +321,8 @@ footer a { color: inherit; }
   <section class="band" id="privacy">
     <div class="wrap" style="padding:0">
       <h2>Privacy</h2>
-      <p>First Serve is built for young players, so it is private by design. Your video is opened by your own browser and analysed there. It is never uploaded, there are no accounts, and nothing is saved unless you choose to. You can turn off Wi-Fi after the page loads and it still works.</p>
+      <p>First Serve is built for young players, so it is private by design. Your video is opened by your own browser and analysed there. It is never uploaded, there are no accounts, and your video and results are not saved.</p>
+      <p>The page only downloads its own files from this website: the app, the demo clip and the pose model (about 21 MB the first time you analyse a video). It loads nothing from other companies: no ads, no trackers, no web fonts. After your first analysis the app is saved on this device, so it keeps working with no internet. Like any website, the host (GitHub Pages) can see that this page was visited, but never your video.</p>
     </div>
   </section>
 

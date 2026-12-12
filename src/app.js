@@ -21,6 +21,7 @@
   const state = {
     res: null, frames: null, source: 'demo', name: '', hand: 'auto', speed: 0.5,
     show: { skeleton: true, angles: true, path: true }, focus: null, lastPhase: null, loop: null, url: null,
+    run: 0, // bumped by every new video/demo (and Cancel); older runs see the change and stop
   };
 
   /* ------------------------------------------------------------ busy panel */
@@ -30,6 +31,9 @@
     els.busyText.textContent = text || '';
     els.busyFill.parentElement.style.display = pct == null ? 'none' : '';
     els.busyFill.style.width = `${Math.round((pct || 0) * 100)}%`;
+    // Progress updates repeat the same buttons; keep them so a tap on Cancel isn't lost mid-rebuild.
+    if (actions && actions === busy.lastActs) return;
+    busy.lastActs = actions;
     els.busyActs.innerHTML = '';
     for (const a of actions || []) {
       const b = document.createElement(a.href ? 'a' : 'button');
@@ -70,18 +74,23 @@
 
   /* ------------------------------------------------------------ demo */
   async function loadDemo() {
+    const run = ++state.run;
     state.source = 'demo';
+    if (state.url) { URL.revokeObjectURL(state.url); state.url = null; }
     busy('Loading the demo serve', 'A real player, analysed with the same code that runs on your video.', null);
     try {
       const meta = await (await fetch('demo/demo.json')).json();
+      if (run !== state.run) return;
       await loadVideo(meta.video);
+      if (run !== state.run) return;
       setStageShape();
       state.frames = meta.frames; state.hand = 'auto'; state.name = meta.title || 'Demo serve';
       els.srcText.textContent = meta.label || 'Demo serve · real player';
-      els.credit.innerHTML = meta.credit ? `Demo video: ${meta.credit}` : '';
+      els.credit.textContent = meta.credit ? `Demo video: ${meta.credit}` : '';
       analyzeAndShow();
     } catch (e) {
-      busy('Pick a serve video to start', 'The demo could not load here (it needs the page to be served from a website, not opened as a file). You can still analyse your own clip.', null,
+      if (run !== state.run) return;
+      busy('Pick a serve video to start', 'The demo could not load here (you may be offline, or the page was opened as a file). You can still analyse your own clip.', null,
         [{ label: 'Choose a video', primary: true, onClick: () => els.file.click() }]);
     }
   }
@@ -93,6 +102,8 @@
       busy("That doesn't look like a video", 'Pick a video file of one serve.', null, [{ label: 'Choose another', primary: true, onClick: () => els.file.click() }]);
       return;
     }
+    const run = ++state.run;
+    const stale = () => run !== state.run;
     pause();
     if (state.url) URL.revokeObjectURL(state.url);
     state.url = URL.createObjectURL(file);
@@ -102,33 +113,45 @@
     clearResults();
     busy('Opening your video', 'Your video stays on this device. Nothing is uploaded.', 0);
     try { await loadVideo(state.url); } catch (e) {
+      if (stale()) return;
       busy("This video won't open in your browser", 'Try a different clip, or record it again with the normal camera app (MP4 or MOV).', null,
         [{ label: 'Choose another', primary: true, onClick: () => els.file.click() }]);
       return;
     }
+    if (stale()) return;
     setStageShape();
-    if (els.video.duration > Pose.MAX_SECONDS + 0.5) {
-      // Long clips: we analyse the first 12 s. Say so up front.
-      els.busyText.textContent = `Your clip is ${Math.round(els.video.duration)} s long, so we'll look at the first ${Pose.MAX_SECONDS} s. A clip of just one serve works best.`;
-    }
-    busy('Loading the pose model', 'The first time takes a few seconds (about 10 MB). After that it is cached.', 0.02);
+    // Long clips: we analyse the first 12 s. Say so in every progress message so it isn't lost.
+    const longNote = els.video.duration > Pose.MAX_SECONDS + 0.5
+      ? ` Your clip is ${Math.round(els.video.duration)} s long, so we'll look at the first ${Pose.MAX_SECONDS} s.` : '';
+    const cancel = [{ label: 'Cancel', onClick: () => {
+      state.run++;
+      busy('Cancelled', 'Pick another video, or watch the demo serve.', null, [{ label: 'Choose a video', primary: true, onClick: () => els.file.click() }]);
+    } }];
+    busy('Loading the pose model', 'The first time this downloads about 21 MB, so Wi-Fi is best. After that it is saved on this device.' + longNote, 0.02, cancel);
     let lmk;
     try { lmk = await Pose.getLandmarker(); } catch (e) {
+      if (stale()) return;
       busy("Couldn't load the pose model", 'Check your internet connection and try again. (The model downloads once; your video is never sent anywhere.)', null,
         [{ label: 'Try again', primary: true, onClick: () => analyzeFile(file) }]);
       return;
     }
+    if (stale()) { if (lmk.close) lmk.close(); return; }
     try {
       const t0 = performance.now();
       const out = await Pose.extractFrames(els.video, lmk, (k, total, p) => {
+        if (stale()) return;
         const left = p > 0.05 ? Math.max(1, Math.round(((performance.now() - t0) / p) * (1 - p) / 1000)) : null;
-        busy('Finding body points', `Frame ${k} of ${total}${left ? ` · about ${left} s left` : ''}. This all happens on your device.`, 0.05 + 0.9 * p);
-      });
-      lmk.close && lmk.close();
+        busy('Finding body points', `Frame ${k} of ${total}${left ? ` · about ${left} s left` : ''}. This all happens on your device.` + longNote, 0.05 + 0.9 * p, cancel);
+      }, stale);
+      if (stale()) return;
       state.frames = out.frames;
     } catch (e) {
-      busy('Something went wrong reading the video', String(e.message || e), null, [{ label: 'Choose another', primary: true, onClick: () => els.file.click() }]);
+      if (stale()) return;
+      busy('Something went wrong reading the video', 'Try the clip again, or record it with the normal camera app (MP4 or MOV).', null, [{ label: 'Choose another', primary: true, onClick: () => els.file.click() }]);
       return;
+    } finally {
+      // Free the model's memory (several MB, plus GPU buffers) whether we finished, failed or were cancelled.
+      if (lmk.close) { try { lmk.close(); } catch (e) { /* already closed */ } }
     }
     analyzeAndShow();
   }
@@ -139,6 +162,14 @@
     state.res = res;
     if (!res.ok) {
       clearResults();
+      if (res.reason === 'wrong-hand') {
+        const h = res.suggestHand === 'left' ? 'Left' : 'Right';
+        busy(`This looks like a ${h.toLowerCase()}-handed serve`, res.message, null, [
+          { label: `Use ${h}-handed`, primary: true, onClick: () => { state.hand = 'auto'; analyzeAndShow(); } },
+          { label: 'Try another video', onClick: () => els.file.click() },
+        ]);
+        return;
+      }
       const acts = [{ label: 'Try another video', primary: true, onClick: () => els.file.click() }, { label: 'How to film', href: '#film', onClick: () => idle() }];
       busy(res.reason === 'no-body' ? 'We need to see the whole body' : "We couldn't find a serve", res.message, null, acts);
       return;
@@ -267,7 +298,7 @@
     for (const b of els.strip.querySelectorAll('.kf')) {
       if (state.res !== myRes) { tmp.remove(); return; }
       const t = parseFloat(b.dataset.t);
-      await Pose.seekVideo(tmp, Math.min(t, (tmp.duration || t) - 0.001));
+      try { await Pose.seekVideo(tmp, Math.min(t, (tmp.duration || t) - 0.001)); } catch (e) { break; }
       await Promise.race([new Promise((r) => (tmp.requestVideoFrameCallback ? tmp.requestVideoFrameCallback(() => r()) : r())), new Promise((r) => setTimeout(r, 250))]);
       const cv = b.querySelector('canvas'), c2 = cv.getContext('2d');
       // crop around the player
@@ -367,6 +398,12 @@
 
   // Test hook: tools and automated checks can feed landmarks straight in.
   window.FirstServeApp = { state, analyzeAndShow, loadDemo, analyzeFile, seek, play, pause };
+
+  // Offline support: the service worker (site/sw.js) keeps the app and model on this device
+  // after the first analysis. It only exists on the built website, so a failure is ignored.
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
 
   fitCanvas();
   clearResults();
