@@ -28,9 +28,10 @@ Edit the files in `src/`, then rebuild. Do not edit `first-serve.html` by hand, 
 
 ```
 src/engine.js    analysis: cleanup, phases, six checks, tips, sample-serve generator (Node + browser)
-src/render.js    canvas drawing: court, figure, racket, ball, body-point overlay
+src/render.js    canvas drawing: court, figure, racket, ball (the model-serve inset uses it)
+src/overlay.js   analysis drawn on the player's own video: skeleton, angles, racket path, trophy and contact markings
 src/pose.js      video -> body points with MediaPipe (shared by the app and tools/parity.html)
-src/app.js       UI: playback, timeline, compare modes, results
+src/app.js       UI: playback, timeline, motion graph, rhythm, model serve, results (Your fix / Full breakdown)
 src/app.html     page template and styles
 build.js         makes the single-file first-serve.html
 pipeline/        offline scoring of many videos (see below)
@@ -77,6 +78,12 @@ Running pose detection only needs mediapipe, numpy<2, opencv-python, protobuf, a
 | Follow-through | Where the racket hand finishes | below the hips |
 
 The cutoffs come from the Jacquier-Bret & Gorce (2024) meta-analysis of serve kinematics. Every distance is divided by the player's height, so kids and adults are measured on the same scale.
+
+## The analysis view
+
+After an analysis the page shows, on top of the player's video, the skeleton, live joint angles, the racket-hand path, the shoulder tilt at the trophy and the ball-contact height against the pro average. Live stats sit in the corner, and an optional "model serve" inset plays a research-based model serve in step with the player's phases.
+
+Below the video, a motion graph traces racket hand, toss hand and hip height and the knee and elbow angles through the serve, with pro reference lines, and a rhythm bar compares the timing of each part with the model serve. The results panel has two tabs: "Your fix" (one tip and one drill, for kids) and "Full breakdown" (a six-way serve shape and every measurement on a beginner-to-pro scale, for coaches). See `docs/analysis-view.md` for how this compares with Hawk-Eye, SwingVision and TennisViz.
 
 ## Privacy and data rules
 

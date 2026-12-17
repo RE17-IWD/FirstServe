@@ -195,6 +195,76 @@ footer a { color: inherit; }
 .drop { position: fixed; inset: 0; z-index: 50; background: rgba(21,87,214,.12); border: 4px dashed var(--accent); display: none; place-items: center; font-size: 22px; font-weight: 800; color: var(--accent); }
 .drop.on { display: grid; }
 
+/* ---------- broadcast HUD on the video */
+.hud { position: absolute; left: 14px; top: 58px; display: grid; gap: 6px; pointer-events: none; z-index: 2; }
+.hud .st { background: rgba(11,23,38,.78); backdrop-filter: blur(6px); color: #fff; border-radius: 10px; padding: 6px 10px 5px; min-width: 104px; border-left: 3px solid var(--c, #fff); }
+.hud .st small { display: block; font-size: 10px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: #a9b6c7; }
+.hud .st b { font-size: 19px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.hud .st b i { font-style: normal; font-size: 12px; font-weight: 700; color: #a9b6c7; margin-left: 2px; }
+.hud[hidden], .pip[hidden] { display: none; }
+.pip { position: absolute; right: 14px; bottom: 12px; width: 23%; min-width: 120px; aspect-ratio: 3 / 4; border-radius: 12px; overflow: hidden; background: linear-gradient(#10233b, #0b1726); border: 1px solid rgba(255,255,255,.18); box-shadow: 0 6px 20px rgba(0,0,0,.35); pointer-events: none; z-index: 2; }
+.pip canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pip span { position: absolute; left: 8px; top: 7px; white-space: nowrap; font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--ball); }
+.stage.portrait .pip { width: 32%; }
+
+/* ---------- motion graph */
+.graph-card { margin-top: 22px; padding: 16px 16px 12px; }
+.card-h { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 0 2px 10px; }
+.card-h h3 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.card-h .sub { font-size: 13px; color: var(--ink-2); }
+.readout { display: flex; gap: 6px 14px; flex-wrap: wrap; margin: 0 2px 8px; font-size: 13px; color: var(--ink-2); }
+.readout span { display: inline-flex; align-items: center; gap: 6px; }
+.readout i { width: 14px; height: 4px; border-radius: 2px; display: inline-block; }
+.readout b { color: var(--ink); font-variant-numeric: tabular-nums; min-width: 42px; display: inline-block; }
+.graph { position: relative; width: 100%; height: 260px; touch-action: none; cursor: crosshair; }
+.graph canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rhythm { margin: 14px 2px 2px; }
+.rhythm h4 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.rrow { display: grid; grid-template-columns: 92px 1fr; gap: 10px; align-items: center; margin: 5px 0; font-size: 12.5px; font-weight: 700; color: var(--ink-2); }
+.rbar { display: flex; height: 26px; border-radius: 8px; overflow: hidden; background: #eef2f6; }
+.rbar span { display: grid; place-items: center; color: #fff; font-size: 11.5px; font-weight: 800; white-space: nowrap; overflow: hidden; min-width: 2px; }
+.rbar .r1 { background: #3aa6d8; } .rbar .r2 { background: #0b1726; } .rbar .r3 { background: #7a8aa0; }
+.rhythm p { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
+
+/* ---------- results tabs */
+.tabs { display: flex; gap: 4px; padding: 4px; background: #e9edf3; border-radius: 14px; }
+.tabs button { flex: 1; border: 0; background: transparent; padding: 10px 12px; min-height: 44px; border-radius: 11px; font-weight: 700; color: var(--ink-2); }
+.tabs button[aria-selected="true"] { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(11,23,38,.12); }
+.radar-card { padding: 16px 18px 10px; }
+.radar-card svg { display: block; width: 100%; max-width: 360px; margin: 0 auto; }
+.radar-key { display: flex; justify-content: center; gap: 16px; font-size: 12px; color: var(--ink-2); font-weight: 600; margin-top: 2px; }
+.radar-key i { display: inline-block; width: 16px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 5px; }
+.gcheck { padding: 14px 18px; border-top: 1px solid var(--line); }
+.gcheck:first-of-type { border-top: 0; }
+.gcheck header { display: flex; align-items: baseline; gap: 8px; }
+.gcheck header b { font-size: 15px; }
+.gcheck header .grow { flex: 1; }
+.gcheck header .val { font-weight: 800; font-variant-numeric: tabular-nums; }
+.gcheck header .lvl { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.gcheck .skip { font-size: 13px; color: var(--muted); margin-top: 4px; }
+.gauge { margin-top: 10px; }
+.gauge .gl { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--ink-2); }
+.gauge .gl b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.gauge .gb { position: relative; height: 10px; margin: 18px 0 24px; border-radius: 99px; overflow: visible; }
+.gauge .gb .z { position: absolute; top: 0; bottom: 0; }
+.gauge .gb .z1 { background: #f6c9c4; border-radius: 99px 0 0 99px; } .gauge .gb .z2 { background: #f8e2b0; } .gauge .gb .z3 { background: #b9e8d1; border-radius: 0 99px 99px 0; }
+.gauge .gb.rev .z1 { border-radius: 0 99px 99px 0; } .gauge .gb.rev .z3 { border-radius: 99px 0 0 99px; }
+.gauge .you { position: absolute; top: -4px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: var(--ink); border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+.gauge .you::after { content: "YOU"; position: absolute; top: -17px; left: 50%; transform: translateX(-50%); font-size: 9.5px; font-weight: 800; letter-spacing: .06em; color: var(--ink); }
+.gauge .pro { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--great); }
+.gauge .pro::after { content: attr(data-l); position: absolute; top: 17px; left: 50%; transform: translateX(-50%); font-size: 9.5px; font-weight: 800; letter-spacing: .06em; color: var(--great); white-space: nowrap; }
+.gauge .ends { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); font-weight: 600; margin-top: -8px; }
+.summary-line { font-size: 13px; font-weight: 700; color: var(--ink); margin-top: 8px; }
+.kf small { position: absolute; right: 6px; top: 6px; font-size: 10.5px; font-weight: 800; color: var(--ink); background: var(--ball); padding: 1px 6px; border-radius: 99px; font-variant-numeric: tabular-nums; }
+@media (max-width: 680px) {
+  .hud { display: none; }
+  .graph { height: 220px; }
+  .pip { width: 22%; min-width: 0; }
+  .pip span { font-size: 8.5px; left: 6px; top: 5px; }
+  .stage.portrait .pip { width: 28%; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
 @media (max-width: 1020px) {
   .main { grid-template-columns: 1fr; }
   .grid4 { grid-template-columns: repeat(2, 1fr); }
@@ -251,6 +321,7 @@ footer a { color: inherit; }
   </section>
 
   <section class="main">
+    <div class="leftcol">
     <div class="card player">
       <div class="stage" id="stage">
         <video id="video" playsinline muted preload="auto"></video>
@@ -260,6 +331,12 @@ footer a { color: inherit; }
           <span class="grow"></span>
           <span class="tag" id="srcTag"><span class="dot"></span><span id="srcText">Demo serve</span></span>
         </div>
+        <div class="hud" id="hud" aria-hidden="true">
+          <div class="st" style="--c:#d9f24a"><small>Racket hand</small><b id="hudHand">–</b></div>
+          <div class="st" style="--c:#d9f24a"><small>Elbow</small><b id="hudElbow">–</b></div>
+          <div class="st" style="--c:#ff9f5a"><small>Front knee</small><b id="hudKnee">–</b></div>
+        </div>
+        <div class="pip" id="pip" hidden aria-hidden="true"><canvas id="pipCv"></canvas><span>Model serve</span></div>
         <div class="legend" aria-hidden="true"><span><i style="background:#d9f24a"></i>Racket arm</span><span><i style="background:#5fd4ff"></i>Toss arm</span><span><i style="background:#ff9f5a"></i>Front leg</span></div>
         <div class="busy" id="busy" role="status" aria-live="polite">
           <div>
@@ -282,12 +359,20 @@ footer a { color: inherit; }
         <button class="toggle" id="tSkel" aria-pressed="true"><i style="background:#fff;border:2px solid #0b1726"></i>Body</button>
         <button class="toggle" id="tAng" aria-pressed="true"><i style="background:#ff9f5a"></i>Angles</button>
         <button class="toggle" id="tPath" aria-pressed="true"><i style="background:#d9f24a"></i>Racket path</button>
+        <button class="toggle" id="tPro" aria-pressed="false" title="Show a model serve built from published pro measurements, in step with yours"><i style="background:#0b1726"></i>Model serve</button>
       </div>
       <div class="timeline" id="timeline" role="slider" tabindex="0" aria-label="Video position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
         <div class="track"></div><div class="serve" id="serveSpan"></div><div class="fill" id="fill"></div><div class="head" id="head"></div>
         <div id="marks"></div>
       </div>
       <div class="strip" id="strip" aria-label="Key moments"></div>
+    </div>
+    <div class="card graph-card" id="graphCard" hidden>
+      <div class="card-h"><h3>Motion graph</h3><span class="sub">How your body moved through the serve. Tap the graph to jump the video there.</span></div>
+      <div class="readout" id="readout"></div>
+      <div class="graph" id="graph" role="img" aria-label="Graph of racket hand, toss hand and hip height, and knee and elbow angles, through the serve"><canvas id="graphCv"></canvas></div>
+      <div class="rhythm" id="rhythm"></div>
+    </div>
     </div>
 
     <aside class="side" id="side" aria-live="polite"></aside>
@@ -338,6 +423,9 @@ footer a { color: inherit; }
 </script>
 <script>
 /*@inline pose.js*/
+</script>
+<script>
+/*@inline render.js*/
 </script>
 <script>
 /*@inline overlay.js*/

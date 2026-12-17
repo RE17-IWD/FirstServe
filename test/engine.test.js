@@ -293,3 +293,60 @@ test('feet cut off: knee and leg checks are skipped, not scored as zero', () => 
   assert.ok(r.warnings.some((w) => /feet were cut off/.test(w)));
   assert.equal(clean.advanced.checks.every((c) => c.score != null), true);
 });
+
+// ---------------------------------------------------------------- full breakdown data
+test('every scored check has gauges whose ramp matches its score direction', () => {
+  for (const k of KEYS) {
+    for (const c of clean[k].checks) {
+      assert.ok(Array.isArray(c.gauges) && c.gauges.length >= 1, `${k}/${c.key} has no gauges`);
+      for (const g of c.gauges) {
+        assert.ok(Number.isFinite(g.value), `${k}/${c.key}/${g.label} value`);
+        assert.equal(!!g.lowerIsBetter, g.good < g.bad, `${k}/${c.key}/${g.label}: lowerIsBetter must match bad/good order`);
+        if (g.pro != null) assert.ok(g.lowerIsBetter ? g.pro <= g.good : g.pro >= g.good, `${g.label}: pro value should sit at or past the "great" end`);
+      }
+    }
+  }
+});
+
+test('gauges order the samples: advanced is nearer the pro end than beginner', () => {
+  const better = (g, a, b) => (g.lowerIsBetter ? a <= b : a >= b);
+  for (const key of ['knees', 'toss', 'reach', 'legs', 'finish']) {
+    const a = clean.advanced.checks.find((c) => c.key === key).gauges[0];
+    const b = clean.beginner.checks.find((c) => c.key === key).gauges[0];
+    assert.ok(better(a, a.value, b.value), `${key}: advanced ${a.value} vs beginner ${b.value}`);
+  }
+});
+
+test('skipped checks carry no gauges', () => {
+  const s = sample('advanced').map((f) => ({ ...f, lm: f.lm.map((p, j) => (j >= 25 ? { ...p, v: 0.1 } : p)) }));
+  const r = run(s);
+  for (const k of ['knees', 'legs']) assert.deepEqual(r.checks.find((c) => c.key === k).gauges, []);
+});
+
+test('rhythm is reported in real seconds and survives slow motion', () => {
+  for (const k of KEYS) {
+    const t = clean[k].tempo;
+    for (const part of ['toss', 'swing', 'finish']) assert.ok(t[part] > 0 && t[part] < 2, `${k} ${part} = ${t[part]}`);
+  }
+  // 120 fps played back at 30 fps: every timestamp 4× later
+  const slow = run(sample('advanced', { fps: 120 }).map((f) => ({ ...f, t: f.t * 4 })));
+  assert.ok(slow.ok && slow.slowMotion > 1, 'slow motion detected');
+  assert.ok(Math.abs(slow.tempo.swing - clean.advanced.tempo.swing) < 0.15, `swing ${slow.tempo.swing} vs ${clean.advanced.tempo.swing}`);
+});
+
+test('telemetry traces line up with the phases and the reach measurement', () => {
+  for (const k of KEYS) {
+    const r = clean[k], T = FS.telemetry(r);
+    const n = T.t.length;
+    assert.ok(n > 20);
+    for (const key of ['hand', 'toss', 'hip', 'knee', 'elbow']) assert.equal(T[key].length, n);
+    const ph = Object.fromEntries(r.phases.map((p) => [p.key, p.t]));
+    assert.ok(T.t[0] <= ph.ready && T.t[n - 1] >= ph.finish);
+    // the racket hand is highest near contact
+    const top = T.t[T.hand.indexOf(Math.max(...T.hand))];
+    assert.ok(Math.abs(top - ph.contact) < 0.12, `${k}: hand peak ${top} vs contact ${ph.contact}`);
+    // standing hips sit around half the body height
+    assert.ok(T.hip[0] > 0.4 && T.hip[0] < 0.65, `${k}: hips ${T.hip[0]}`);
+  }
+  assert.equal(FS.telemetry({ ok: false }), null);
+});
