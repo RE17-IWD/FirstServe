@@ -156,6 +156,53 @@
       arc(sj.hSh, sj.hEl, sj.hWr, C.hit, 'Elbow');
     }
 
+    // ---- coach's markings around the key moments (part of the Angles layer)
+    if (opt.angles !== false && res.metrics) {
+      const fade = (c, before, after) => { const d = t - c; return d < -before || d > after ? 0 : d < 0 ? 1 + d / before : 1 - Math.max(0, d - after * 0.6) / (after * 0.4); };
+      // Trophy: the shoulder line against level, and the toss arm against straight up.
+      const kTr = fade(ph.trophy, 0.18, 0.32);
+      if (kTr > 0) {
+        const q = poseAt(res.frames, ph.trophy);
+        const tSh = q[sj.hSh === 12 ? 11 : 12], hSh = q[sj.hSh];
+        const dx = tSh.x - hSh.x, dy = tSh.y - hSh.y, len = Math.hypot(dx, dy) || 1e-6, ext = 0.16 * res.H;
+        const a = { x: hSh.x - (dx / len) * ext, y: hSh.y - (dy / len) * ext }, b = { x: tSh.x + (dx / len) * ext, y: tSh.y + (dy / len) * ext };
+        ctx.globalAlpha = alpha * kTr;
+        ctx.setLineDash([unit * 3, unit * 3]); ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = unit;
+        ctx.beginPath(); ctx.moveTo(X(a), Y(a)); ctx.lineTo(X(a) + (X(b) - X(a)), Y(a)); ctx.stroke();       // level reference
+        ctx.beginPath(); ctx.moveTo(X(tSh), Y(tSh)); ctx.lineTo(X(tSh), Y(tSh) - 0.42 * res.H * R.s); ctx.strokeStyle = C.toss + 'aa'; ctx.stroke(); // straight up
+        ctx.setLineDash([]);
+        ctx.strokeStyle = C.toss; ctx.lineWidth = unit * 2;
+        ctx.beginPath(); ctx.moveTo(X(a), Y(a)); ctx.lineTo(X(b), Y(b)); ctx.stroke();
+        pill(ctx, X(b) + (dx >= 0 ? 1 : -1) * unit * 22, Y(b) - unit * 6, `Tilt ${Math.round(res.metrics.shoulderTilt)}°`, C.toss, unit);
+        ctx.globalAlpha = alpha;
+      }
+      // Contact: how high the ball was met, against the pro average (1.5 × height).
+      const reach = res.checks && res.checks.find((c) => c.key === 'reach');
+      const kC = reach && reach.score != null ? fade(ph.contact, 0.06, 0.55) : 0;
+      if (kC > 0) {
+        const cl = poseAt(res.frames, ph.contact);
+        const e = cl[sj.hEl], w = cl[sj.hWr], len = Math.hypot(w.x - e.x, w.y - e.y) || 1e-6;
+        const ball = { x: w.x + ((w.x - e.x) / len) * 0.29 * res.H, y: w.y + ((w.y - e.y) / len) * 0.29 * res.H };
+        const gy = res.groundY, proY = gy - 1.5 * res.H, half = 0.32 * res.H;
+        ctx.globalAlpha = alpha * kC;
+        ctx.setLineDash([unit * 4, unit * 3]); ctx.lineWidth = unit * 1.2;
+        ctx.strokeStyle = C.good;
+        ctx.beginPath(); ctx.moveTo(X({ x: ball.x - half }), Y({ y: proY })); ctx.lineTo(X({ x: ball.x + half }), Y({ y: proY })); ctx.stroke();
+        ctx.strokeStyle = C.hit;
+        ctx.beginPath(); ctx.moveTo(X({ x: ball.x - half }), Y(ball)); ctx.lineTo(X({ x: ball.x + half }), Y(ball)); ctx.stroke();
+        // ruler from the court up to the ball
+        ctx.setLineDash([]); ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = unit;
+        const rx = X({ x: ball.x + half });
+        ctx.beginPath(); ctx.moveTo(rx, Y({ y: gy })); ctx.lineTo(rx, Y(ball)); ctx.stroke();
+        for (let k = 0.5; k <= 1.5001; k += 0.5) { const yy = Y({ y: gy - k * res.H }); ctx.beginPath(); ctx.moveTo(rx - unit * 3, yy); ctx.lineTo(rx + unit * 3, yy); ctx.stroke(); }
+        const right = (res.facing || 1) > 0;
+        const lx = X({ x: ball.x + (right ? -1 : 1) * half }) + (right ? -1 : 1) * unit * 26;
+        pill(ctx, lx, Y(ball), `${res.metrics.impactHeight.toFixed(2)}× height`, C.hit, unit);
+        pill(ctx, lx, Y({ y: proY }) + (Math.abs(Y({ y: proY }) - Y(ball)) < unit * 10 ? (proY < ball.y ? -1 : 1) * unit * 10 : 0), 'Pro 1.50×', C.good, unit);
+        ctx.globalAlpha = alpha;
+      }
+    }
+
     // ---- contact burst near the estimated ball position
     const dc = t - ph.contact;
     if (dc > -0.06 && dc < 0.45) {

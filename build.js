@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Inlines src/engine.js, src/pose.js, src/overlay.js and src/app.js into src/app.html
+// Inlines src/engine.js, src/pose.js, src/render.js, src/overlay.js and src/app.js into src/app.html
 // and writes the single-file app to first-serve.html (and index.html for the website).
 //   node build.js
 'use strict';
@@ -21,7 +21,7 @@ html = html.replace(/\/\*@inline ([\w.-]+)\*\//g, (_, name) => {
   return code.replace(/\s+$/, '');
 });
 
-for (const need of ['engine.js', 'pose.js', 'overlay.js', 'app.js']) {
+for (const need of ['engine.js', 'pose.js', 'render.js', 'overlay.js', 'app.js']) {
   if (!used.includes(need)) throw new Error(`app.html has no /*@inline ${need}*/ marker`);
 }
 

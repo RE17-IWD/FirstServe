@@ -4,7 +4,7 @@
    ========================================================================== */
 (function () {
   'use strict';
-  const FS = window.FirstServe, Pose = window.FSPose, OV = window.FSOverlay;
+  const FS = window.FirstServe, Pose = window.FSPose, OV = window.FSOverlay, DRAW = window.FSDraw;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -14,13 +14,15 @@
     play: $('play'), back: $('back'), fwd: $('fwd'), speed: $('speed'), time: $('time'),
     tSkel: $('tSkel'), tAng: $('tAng'), tPath: $('tPath'),
     timeline: $('timeline'), fill: $('fill'), head: $('head'), marks: $('marks'), serveSpan: $('serveSpan'),
-    strip: $('strip'), side: $('side'), file: $('file'), demoBtn: $('demoBtn'), credit: $('credit'), drop: $('drop'),
+    strip: $('strip'), side: $('side'), tPro: $('tPro'),
+    hud: $('hud'), hudHand: $('hudHand'), hudElbow: $('hudElbow'), hudKnee: $('hudKnee'), pip: $('pip'), pipCv: $('pipCv'),
+    graphCard: $('graphCard'), graph: $('graph'), graphCv: $('graphCv'), readout: $('readout'), rhythm: $('rhythm'), file: $('file'), demoBtn: $('demoBtn'), credit: $('credit'), drop: $('drop'),
   };
   const ctx = els.cv.getContext('2d');
 
   const state = {
     res: null, frames: null, source: 'demo', name: '', hand: 'auto', speed: 0.5,
-    show: { skeleton: true, angles: true, path: true }, focus: null, lastPhase: null, loop: null, url: null,
+    show: { skeleton: true, angles: true, path: true, pro: false }, tab: 'coach', tel: null, focus: null, lastPhase: null, loop: null, url: null,
     run: 0, // bumped by every new video/demo (and Cancel); older runs see the change and stop
   };
 
@@ -175,9 +177,12 @@
       return;
     }
     idle();
+    state.tel = FS.telemetry(res);
+    state.lastPhase = null;
     renderSide();
     renderTimeline();
     renderStrip();
+    renderGraph();
     const ph = phaseMap();
     seek(Math.max(0, ph.ready - 0.3));
     state.loop = [Math.max(0, ph.ready - 0.5), Math.min(els.video.duration || 1e9, ph.finish + 0.7)];
@@ -199,10 +204,30 @@
   function renderSide() {
     const res = state.res;
     const [lvl, blurb] = LEVEL(res.overall);
-    const top = res.focus[0], second = res.focus[1];
+    const scored = res.checks.filter((c) => c.score != null), goodN = scored.filter((c) => c.status !== 'focus').length;
     const handSel = `<select id="handSel" aria-label="Racket hand"><option value="auto"${state.hand === 'auto' ? ' selected' : ''}>${res.hand === 'left' ? 'Left' : 'Right'}-handed (auto)</option><option value="right"${state.hand === 'right' ? ' selected' : ''}>Right-handed</option><option value="left"${state.hand === 'left' ? ' selected' : ''}>Left-handed</option></select>`;
-    let html = `<div class="card score-card">${ring(res.overall)}<div><h2>${lvl}</h2><p>${blurb}</p><div class="meta"><span>${handSel}</span>${res.view && res.view.label ? `<span>${esc(res.view.label)}</span>` : ''}</div></div></div>`;
+    let html = `<div class="card score-card">${ring(res.overall)}<div><h2>${lvl}</h2><p>${blurb}</p><div class="summary-line">${goodN} of ${scored.length} checks look good${scored.length < 6 ? ` · ${6 - scored.length} skipped` : ''}</div><div class="meta"><span>${handSel}</span>${res.view && res.view.label ? `<span>${esc(res.view.label)}</span>` : ''}</div></div></div>`;
+    html += `<div class="tabs" role="tablist" aria-label="Results view"><button role="tab" id="tabCoach" aria-selected="${state.tab === 'coach'}" aria-controls="tabPanel">Your fix</button><button role="tab" id="tabData" aria-selected="${state.tab === 'data'}" aria-controls="tabPanel">Full breakdown</button></div>`;
+    html += `<div id="tabPanel" role="tabpanel" style="display:grid;gap:16px">${state.tab === 'data' ? breakdownHTML(res) : coachHTML(res)}</div>`;
+    for (const w of res.warnings) html += `<div class="card note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg><div>${esc(w)}</div></div>`;
+    html += `<div class="card note info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><div>Guidance from a camera, not a coach. The pro numbers come from studies of adult players; they haven't been checked on kids yet.</div></div>`;
+    els.side.innerHTML = html;
 
+    els.side.querySelectorAll('[data-check]').forEach((b) => b.addEventListener('click', () => focusCheck(b.dataset.check)));
+    els.side.querySelectorAll('[data-show]').forEach((b) => b.addEventListener('click', () => { focusCheck(b.dataset.show); els.stage.scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
+    els.side.querySelectorAll('[data-next]').forEach((b) => b.addEventListener('click', () => focusCheck(b.dataset.next)));
+    for (const [id, tab] of [['tabCoach', 'coach'], ['tabData', 'data']]) {
+      const b = $(id);
+      b.addEventListener('click', () => { if (state.tab !== tab) { state.tab = tab; renderSide(); $(id).focus(); } });
+    }
+    const hs = $('handSel');
+    hs && hs.addEventListener('change', () => { state.hand = hs.value; pause(); analyzeAndShow(); });
+  }
+
+  // The kid view: one fix, one drill, one thing that's working, then the six checks.
+  function coachHTML(res) {
+    const top = res.focus[0], second = res.focus[1];
+    let html = '';
     if (top) {
       const good = top.status !== 'focus';
       html += `<div class="card fix${good ? ' good' : ''}"><div class="kicker">${good ? 'Next step' : 'Fix this first'} · ${esc(top.name)}</div>
@@ -211,7 +236,6 @@
         <div class="row"><button class="btn" data-show="${top.key}">Show me on the video</button>${second ? `<button class="btn ghost" data-next="${second.key}">Then: ${esc(second.name)}</button>` : ''}</div></div>`;
     }
     if (res.strength) html += `<div class="card note info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 6.5 7 .9-5.1 4.8 1.3 7-6.2-3.5-6.2 3.5 1.3-7L2 9.4l7-.9z"/></svg><div><b>What's working:</b> ${esc(res.strength.name)} (${res.strength.score}/100). ${esc(res.strength.detail)}.</div></div>`;
-
     html += `<div class="card checks"><h3>Six checks</h3>` + res.checks.map((c) => `
       <button class="check" data-check="${c.key}">
         <span class="name">${esc(c.name)}</span><span class="val s-${c.status}">${c.score == null ? 'n/a' : c.score}</span>
@@ -219,14 +243,54 @@
         <span class="detail">${esc(c.detail)}</span>
         <span class="pro">${esc(c.pro)}</span>
       </button>`).join('') + `</div>`;
-    for (const w of res.warnings) html += `<div class="card note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg><div>${esc(w)}</div></div>`;
-    els.side.innerHTML = html;
+    return html;
+  }
 
-    els.side.querySelectorAll('[data-check]').forEach((b) => b.addEventListener('click', () => focusCheck(b.dataset.check)));
-    els.side.querySelectorAll('[data-show]').forEach((b) => b.addEventListener('click', () => { focusCheck(b.dataset.show); els.stage.scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
-    els.side.querySelectorAll('[data-next]').forEach((b) => b.addEventListener('click', () => focusCheck(b.dataset.next)));
-    const hs = $('handSel');
-    hs && hs.addEventListener('change', () => { state.hand = hs.value; pause(); analyzeAndShow(); });
+  // The coach view: a six-way shape of the serve, then every measurement on a beginner → pro scale.
+  const SHORT = { knees: 'Knees', toss: 'Toss', trophy: 'Trophy', reach: 'Reach', legs: 'Legs', finish: 'Finish' };
+  const STATUS_WORD = { great: 'Great', good: 'Good', focus: 'Fix', unknown: 'Skipped' };
+  function radarSVG(res) {
+    const W = 340, Hh = 270, cx = W / 2, cy = Hh / 2 + 4, R = 92, n = res.checks.length;
+    const pt = (i, k) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / n; return [cx + Math.cos(a) * R * k, cy + Math.sin(a) * R * k]; };
+    const poly = (k) => res.checks.map((_, i) => pt(i, k).map((v) => v.toFixed(1)).join(',')).join(' ');
+    let g = '';
+    for (const k of [0.25, 0.5, 0.75]) g += `<polygon points="${poly(k)}" fill="none" stroke="#e3e8ef"/>`;
+    g += `<polygon points="${poly(0.8)}" fill="rgba(16,163,107,.06)" stroke="none"/>`;
+    g += `<polygon points="${poly(1)}" fill="none" stroke="#10a36b" stroke-width="2" stroke-dasharray="5 4"/>`;
+    res.checks.forEach((_, i) => { const [x, y] = pt(i, 1); g += `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#e3e8ef"/>`; });
+    // Skipped checks are left out of the shape rather than drawn as zero.
+    const you = res.checks.map((c, i) => pt(i, c.score == null ? 0 : Math.max(0.04, c.score / 100)));
+    g += `<polygon points="${you.filter((_, i) => res.checks[i].score != null).map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' ')}" fill="rgba(217,242,74,.45)" stroke="#0b1726" stroke-width="2.5" stroke-linejoin="round"/>`;
+    res.checks.forEach((c, i) => {
+      if (c.score != null) g += `<circle cx="${you[i][0].toFixed(1)}" cy="${you[i][1].toFixed(1)}" r="4.5" fill="#0b1726" stroke="#fff" stroke-width="2"/>`;
+      const [x, y] = pt(i, 1.24), anchor = Math.abs(x - cx) < 8 ? 'middle' : x > cx ? 'start' : 'end';
+      const col = c.score == null ? '#8a94a3' : c.status === 'great' ? '#10a36b' : c.status === 'good' ? '#b07400' : '#e0483b';
+      g += `<text x="${x.toFixed(1)}" y="${(y - 2).toFixed(1)}" text-anchor="${anchor}" font-size="12.5" font-weight="700" fill="#33445a">${SHORT[c.key] || esc(c.name)}</text>`;
+      g += `<text x="${x.toFixed(1)}" y="${(y + 13).toFixed(1)}" text-anchor="${anchor}" font-size="13" font-weight="800" fill="${col}">${c.score == null ? 'n/a' : c.score}</text>`;
+    });
+    return `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Shape of your serve across six checks compared with a pro">${g}</svg>`;
+  }
+  function gaugeHTML(gv) {
+    const lo0 = Math.min(gv.bad, gv.good), hi0 = Math.max(gv.bad, gv.good), span = hi0 - lo0;
+    let lo = lo0 - span * 0.45, hi = hi0 + span * 0.45;
+    if (gv.pro != null) { lo = Math.min(lo, gv.pro - span * 0.1); hi = Math.max(hi, gv.pro + span * 0.1); }
+    const rev = !!gv.lowerIsBetter;                       // draw "better" on the right, always
+    const pos = (v) => { const k = (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo); return (rev ? 1 - k : k) * 100; };
+    const a = pos(gv.bad), b = pos(gv.good);
+    const fmt = (v) => gv.unit === '×' ? `${v.toFixed(2)}×` : gv.unit === '%' ? `${gv.signed && v > 0 ? '+' : ''}${Math.round(v)}%` : `${Math.round(v)}°`;
+    const off = gv.value < lo || gv.value > hi;
+    return `<div class="gauge"><div class="gl"><span>${esc(gv.label)}</span><b>${fmt(gv.value)}${off ? (((gv.value > hi) !== rev) ? ' ›' : ' ‹') : ''}</b></div>
+      <div class="gb${rev ? ' rev' : ''}"><span class="z z1" style="left:0;width:${a}%"></span><span class="z z2" style="left:${a}%;width:${b - a}%"></span><span class="z z3" style="left:${b}%;right:0"></span>
+      ${gv.pro != null ? `<span class="pro" data-l="PRO ${fmt(gv.pro)}" style="left:${pos(gv.pro)}%"></span>` : ''}<span class="you" style="left:${pos(gv.value)}%"></span></div>
+      <div class="ends"><span>Starting out</span><span>${gv.pro != null ? '' : `Target ${fmt(gv.good)}+`}</span><span>Pro level</span></div></div>`;
+  }
+  function breakdownHTML(res) {
+    let html = `<div class="card radar-card"><div class="card-h"><h3>Serve shape</h3></div>${radarSVG(res)}<div class="radar-key"><span><i style="border-color:#0b1726"></i>You</span><span><i style="border-color:#10a36b;border-top-style:dashed"></i>Pro level (100)</span></div></div>`;
+    html += `<div class="card">` + res.checks.map((c) => `<section class="gcheck">
+      <header><b>${esc(c.name)}</b><span class="lvl s-${c.status}">${STATUS_WORD[c.status]}</span><span class="grow"></span><span class="val s-${c.status}">${c.score == null ? 'n/a' : `${c.score}<small style="color:var(--muted);font-weight:600">/100</small>`}</span></header>
+      ${c.gauges && c.gauges.length ? c.gauges.map(gaugeHTML).join('') : `<div class="skip">${esc(c.detail)}</div>`}
+    </section>`).join('') + `</div>`;
+    return html;
   }
 
   function focusCheck(key) {
@@ -241,6 +305,8 @@
   function clearResults() {
     els.side.innerHTML = `<div class="card note info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><div>Results will show up here.</div></div>`;
     els.marks.innerHTML = ''; els.strip.innerHTML = ''; els.serveSpan.style.width = '0';
+    els.graphCard.hidden = true; els.pip.hidden = true; state.tel = null;
+    for (const e of [els.hudHand, els.hudElbow, els.hudKnee]) e.textContent = '–';
     ctx.clearRect(0, 0, els.cv.width, els.cv.height);
   }
 
@@ -283,7 +349,14 @@
   /* ------------------------------------------------------------ key-frame strip */
   async function renderStrip() {
     const res = state.res, v = els.video;
-    els.strip.innerHTML = res.phases.map((p) => `<button class="kf" data-k="${p.key}" data-t="${p.t}" aria-label="Jump to ${p.label}"><canvas width="240" height="180"></canvas><span>${p.label}</span></button>`).join('');
+    const m = res.metrics, ck = Object.fromEntries(res.checks.map((c) => [c.key, c]));
+    const cap = {
+      toss: `${Math.round(m.tossElbow)}°`,
+      trophy: ck.knees.score != null ? `Knee ${Math.round(m.kneeAngle)}°` : `Tilt ${Math.round(m.shoulderTilt)}°`,
+      contact: ck.reach.score != null ? `${m.impactHeight.toFixed(2)}×` : '',
+      finish: ck.finish.score != null ? (m.finishDrop >= 0 ? 'Low' : 'High') : '',
+    };
+    els.strip.innerHTML = res.phases.map((p) => `<button class="kf" data-k="${p.key}" data-t="${p.t}" aria-label="Jump to ${p.label}"><canvas width="240" height="180"></canvas><span>${p.label}</span>${cap[p.key] ? `<small>${cap[p.key]}</small>` : ''}</button>`).join('');
     els.strip.querySelectorAll('.kf').forEach((b) => b.addEventListener('click', () => { pause(); seek(parseFloat(b.dataset.t)); }));
     // Grab each key frame with a hidden copy of the video so the main player isn't disturbed.
     const tmp = document.createElement('video');
@@ -321,6 +394,216 @@
     tmp.removeAttribute('src'); tmp.load(); tmp.remove();
   }
 
+  /* ------------------------------------------------------------ motion graph
+     Two stacked panels, like a broadcast telemetry trace: heights (racket hand, toss
+     hand, hips, in body heights) on top, angles (front knee, racket elbow) below.
+     The traces are drawn once to an offscreen canvas; each frame only copies it and
+     draws the playhead, so it stays cheap on slow phones. */
+  const GC = { bg: '#0b1726', grid: 'rgba(255,255,255,0.08)', text: '#a9b6c7', hand: '#d9f24a', toss: '#5fd4ff', hip: '#ffffff', knee: '#ff9f5a', elbow: '#d9f24a', pro: '#3ddc97' };
+  const graph = { layer: null, w: 0, h: 0, x0: 0, x1: 0, top: null, bot: null };
+  function interp(arr, t) {
+    const T = state.tel.t, n = T.length;
+    if (!n) return null;
+    if (t <= T[0]) return arr[0];
+    if (t >= T[n - 1]) return arr[n - 1];
+    let lo = 0, hi = n - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (T[m] <= t) lo = m; else hi = m; }
+    const a = arr[lo], b = arr[hi];
+    if (a == null || b == null) return null;
+    return a + (b - a) * ((t - T[lo]) / ((T[hi] - T[lo]) || 1));
+  }
+  function renderGraph() {
+    const tel = state.tel;
+    if (!tel || tel.t.length < 3) { els.graphCard.hidden = true; return; }
+    els.graphCard.hidden = false;
+    const r = els.graph.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.max(280, r.width), h = Math.max(180, r.height);
+    els.graphCv.width = Math.round(w * dpr); els.graphCv.height = Math.round(h * dpr);
+    const layer = document.createElement('canvas');
+    layer.width = els.graphCv.width; layer.height = els.graphCv.height;
+    const g = layer.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const padL = 44, padR = 12, padT = 22, gap = 18;
+    const x0 = padL, x1 = w - padR, plotH = h - padT - 18 - gap;
+    const top = { y0: padT, y1: padT + plotH * 0.58 }, bot = { y0: top.y1 + gap, y1: h - 18 };
+    const legsOk = tel.knee.some((v) => v != null);
+    const maxH = Math.max(1.8, ...tel.hand, ...tel.toss) + 0.05;
+    top.lo = 0.3; top.hi = maxH;
+    const angs = tel.elbow.concat(tel.knee).filter((v) => v != null);
+    bot.lo = Math.min(60, Math.floor((Math.min(...angs) - 8) / 10) * 10); bot.hi = 188;
+    Object.assign(graph, { layer, w, h, x0, x1, top, bot, dpr });
+    const X = (t) => x0 + ((t - tel.t0) / (tel.t1 - tel.t0)) * (x1 - x0);
+    const Y = (p, v) => p.y1 - ((v - p.lo) / (p.hi - p.lo)) * (p.y1 - p.y0);
+    graph.X = X; graph.Y = Y;
+
+    g.fillStyle = GC.bg;
+    if (g.roundRect) { g.beginPath(); g.roundRect(0, 0, w, h, 12); g.fill(); } else g.fillRect(0, 0, w, h);
+    g.font = '600 10.5px system-ui, -apple-system, "Segoe UI", sans-serif';
+    // phase bands + lines
+    const ph = state.res.phases;
+    const labels = [];
+    ph.forEach((p, i) => {
+      if (p.key === 'ready') return;
+      const x = X(p.t);
+      if (i % 2 === 0 && ph[i + 1]) { g.fillStyle = 'rgba(255,255,255,0.025)'; g.fillRect(x, top.y0, X(ph[i + 1].t) - x, bot.y1 - top.y0); }
+      g.strokeStyle = p.key === 'contact' ? 'rgba(217,242,74,0.55)' : 'rgba(255,255,255,0.18)'; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(x, top.y0 - 4); g.lineTo(x, bot.y1); g.stroke();
+      labels.push({ p, x, w: g.measureText(p.label.toUpperCase()).width + 8 });
+    });
+    // Close phases (trophy and drop are often a few frames apart): nudge labels apart, keep them inside.
+    for (let i = 1; i < labels.length; i++) labels[i].x = Math.max(labels[i].x, labels[i - 1].x + (labels[i - 1].w + labels[i].w) / 2);
+    for (let i = labels.length - 1; i >= 0; i--) {
+      const lim = i === labels.length - 1 ? x1 - labels[i].w / 2 : labels[i + 1].x - (labels[i + 1].w + labels[i].w) / 2;
+      labels[i].x = Math.max(x0 + labels[i].w / 2, Math.min(labels[i].x, lim));
+    }
+    g.textAlign = 'center';
+    for (const l of labels) { g.fillStyle = l.p.key === 'contact' ? GC.hand : GC.text; g.fillText(l.p.label.toUpperCase(), l.x, 13); }
+    // grids + axis labels
+    g.textAlign = 'right';
+    for (const v of [0.5, 1, 1.5]) if (v > top.lo && v < top.hi) {
+      g.strokeStyle = GC.grid; g.beginPath(); g.moveTo(x0, Y(top, v)); g.lineTo(x1, Y(top, v)); g.stroke();
+      g.fillStyle = GC.text; g.fillText(`${v.toFixed(1)}×`, x0 - 6, Y(top, v) + 3.5);
+    }
+    for (const v of [90, 135, 180]) {
+      g.strokeStyle = GC.grid; g.beginPath(); g.moveTo(x0, Y(bot, v)); g.lineTo(x1, Y(bot, v)); g.stroke();
+      g.fillStyle = GC.text; g.fillText(`${v}°`, x0 - 6, Y(bot, v) + 3.5);
+    }
+    g.save(); g.translate(11, (top.y0 + top.y1) / 2); g.rotate(-Math.PI / 2); g.textAlign = 'center'; g.fillText('HEIGHT', 0, 0); g.restore();
+    g.save(); g.translate(11, (bot.y0 + bot.y1) / 2); g.rotate(-Math.PI / 2); g.textAlign = 'center'; g.fillText('ANGLE', 0, 0); g.restore();
+    // pro references
+    const ref = (p, v, label) => {
+      g.setLineDash([5, 4]); g.strokeStyle = GC.pro; g.globalAlpha = 0.7; g.lineWidth = 1.2;
+      g.beginPath(); g.moveTo(x0, Y(p, v)); g.lineTo(x1, Y(p, v)); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+      g.fillStyle = GC.pro; g.textAlign = 'left'; g.fillText(label, x0 + 4, Y(p, v) - 4);
+    };
+    const ck = Object.fromEntries(state.res.checks.map((c) => [c.key, c]));
+    if (ck.reach.score != null) ref(top, 1.5, 'PRO CONTACT 1.5×');
+    if (legsOk) ref(bot, 115, 'PRO KNEE AT TROPHY 115°');
+    // traces
+    const line = (p, arr, col, wdt, dash) => {
+      g.strokeStyle = col; g.lineWidth = wdt; g.setLineDash(dash || []); g.lineJoin = 'round'; g.beginPath();
+      let pen = false;
+      arr.forEach((v, i) => { if (v == null) { pen = false; return; } const x = X(tel.t[i]), y = Y(p, v); if (pen) g.lineTo(x, y); else { g.moveTo(x, y); pen = true; } });
+      g.stroke(); g.setLineDash([]);
+    };
+    line(top, tel.hip, GC.hip, 2, [2, 3]);
+    line(top, tel.toss, GC.toss, 2.2);
+    line(top, tel.hand, GC.hand, 3);
+    if (legsOk) line(bot, tel.knee, GC.knee, 2.6);
+    line(bot, tel.elbow, GC.elbow, 2, [6, 4]);
+    // contact marker: the estimated ball height
+    if (ck.reach.score != null) {
+      const tc = state.res.phases.find((p) => p.key === 'contact').t, y = Y(top, state.res.metrics.impactHeight);
+      g.fillStyle = GC.hand; g.beginPath(); g.arc(X(tc), y, 5, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = GC.bg; g.lineWidth = 2; g.stroke();
+      g.fillStyle = '#fff'; g.textAlign = X(tc) > x1 - 90 ? 'right' : 'left'; g.font = '800 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+      g.fillText(`BALL ${state.res.metrics.impactHeight.toFixed(2)}×`, X(tc) + (g.textAlign === 'left' ? 9 : -9), y - 7);
+    }
+    renderRhythm();
+    drawGraph(els.video.currentTime || 0);
+  }
+  function drawGraph(t) {
+    if (!graph.layer || !state.tel || els.graphCard.hidden) return;
+    const c = els.graphCv.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, els.graphCv.width, els.graphCv.height);
+    c.drawImage(graph.layer, 0, 0);
+    c.setTransform(graph.dpr, 0, 0, graph.dpr, 0, 0);
+    const tel = state.tel, tt = Math.max(tel.t0, Math.min(tel.t1, t)), x = graph.X(tt);
+    c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(x, graph.top.y0 - 4); c.lineTo(x, graph.bot.y1); c.stroke();
+    const dot = (p, arr, col) => { const v = interp(arr, tt); if (v == null) return; c.fillStyle = col; c.strokeStyle = GC.bg; c.lineWidth = 2; c.beginPath(); c.arc(x, graph.Y(p, v), 4.5, 0, Math.PI * 2); c.fill(); c.stroke(); };
+    dot(graph.top, tel.hand, GC.hand); dot(graph.top, tel.toss, GC.toss); dot(graph.top, tel.hip, GC.hip);
+    dot(graph.bot, tel.knee, GC.knee); dot(graph.bot, tel.elbow, GC.elbow);
+  }
+  function graphSeek(clientX) {
+    if (!state.tel) return;
+    const r = els.graph.getBoundingClientRect(), k = (clientX - r.left - graph.x0) / (graph.x1 - graph.x0);
+    seek(state.tel.t0 + Math.max(0, Math.min(1, k)) * (state.tel.t1 - state.tel.t0));
+  }
+  let gDrag = false;
+  els.graph.addEventListener('pointerdown', (e) => { if (!state.res) return; gDrag = true; pause(); els.graph.setPointerCapture(e.pointerId); graphSeek(e.clientX); });
+  els.graph.addEventListener('pointermove', (e) => { if (gDrag) graphSeek(e.clientX); });
+  els.graph.addEventListener('pointerup', () => { gDrag = false; });
+  window.addEventListener('resize', () => { if (state.res && state.res.ok) renderGraph(); });
+
+  // Rhythm: how long each part took, next to the model serve's timing.
+  function renderRhythm() {
+    const you = state.res.tempo, mod = modelServe() && modelServe().res.tempo;
+    if (!you) { els.rhythm.innerHTML = ''; return; }
+    const tot = (x) => x.toss + x.swing + x.finish, max = Math.max(tot(you), mod ? tot(mod) : 0) || 1;
+    const bar = (x) => `<div class="rbar" style="width:${(tot(x) / max) * 100}%">${[['r1', x.toss], ['r2', x.swing], ['r3', x.finish]].map(([c, v]) => `<span class="${c}" style="width:${(v / tot(x)) * 100}%" title="${v.toFixed(2)} s">${v / max >= 0.16 ? `${v.toFixed(2)} s` : ''}</span>`).join('')}</div>`;
+    els.rhythm.innerHTML = `<h4>Rhythm</h4>
+      <div class="rrow"><span>Your serve</span>${bar(you)}</div>
+      ${mod ? `<div class="rrow"><span>Model serve</span>${bar(mod)}</div>` : ''}
+      <p><span style="color:#3aa6d8;font-weight:800">■</span> Toss to trophy &nbsp; <span style="color:#0b1726;font-weight:800">■</span> Trophy to contact (the swing) &nbsp; <span style="color:#7a8aa0;font-weight:800">■</span> Contact to finish. Your swing took ${you.swing.toFixed(2)} s.</p>`;
+  }
+
+  /* ------------------------------------------------------------ live stats on the video */
+  function paintLive(t) {
+    const tel = state.tel;
+    if (tel) {
+      const hand = interp(tel.hand, t), elbow = interp(tel.elbow, t), knee = interp(tel.knee, t), toss = interp(tel.toss, t), hip = interp(tel.hip, t);
+      const f2 = (v) => (v == null ? '–' : v.toFixed(2)), f0 = (v) => (v == null ? '–' : Math.round(v));
+      els.hudHand.innerHTML = `${f2(hand)}<i>× height</i>`;
+      els.hudElbow.innerHTML = `${f0(elbow)}<i>°</i>`;
+      els.hudKnee.innerHTML = knee == null ? `n/a<i>feet hidden</i>` : `${f0(knee)}<i>°</i>`;
+      els.readout.innerHTML = [
+        ['Racket hand', GC.hand, `${f2(hand)}×`], ['Toss hand', GC.toss, `${f2(toss)}×`], ['Hips', '#8a94a3', `${f2(hip)}×`],
+        ['Front knee', GC.knee, knee == null ? 'n/a' : `${f0(knee)}°`], ['Racket elbow', '#9bb000', `${f0(elbow)}°`],
+      ].map(([n, c, v]) => `<span><i style="background:${c}"></i>${n} <b>${v}</b></span>`).join('');
+      drawGraph(t);
+    }
+    paintModel(t);
+  }
+
+  /* ------------------------------------------------------------ model serve inset
+     The research-based advanced sample (engine makeSample), played in step with the
+     player: each of its phases lines up with the same phase in the player's clip, so
+     the trophy shows next to the trophy and contact next to contact, whatever the speed. */
+  let model = null;
+  function modelServe() {
+    if (model) return model;
+    try {
+      const smp = FS.makeSample('advanced');
+      const res = FS.analyze(smp.frames, { hand: 'right' });
+      if (res.ok) model = { smp, res, ph: Object.fromEntries(res.phases.map((p) => [p.key, p.t])) };
+    } catch (e) { model = null; }
+    return model;
+  }
+  function modelTime(t) {
+    const m = modelServe(), keys = ['ready', 'toss', 'trophy', 'drop', 'contact', 'finish'];
+    const you = phaseMap(), a = keys.map((k) => you[k]), b = keys.map((k) => m.ph[k]);
+    const slow = state.res.slowMotion || 1;
+    if (t <= a[0]) return b[0] - (a[0] - t) / slow;
+    for (let i = 1; i < keys.length; i++) if (t <= a[i]) return b[i - 1] + ((t - a[i - 1]) / ((a[i] - a[i - 1]) || 1)) * (b[i] - b[i - 1]);
+    return b[5] + (t - a[5]) / slow;
+  }
+  function paintModel(t) {
+    const on = state.show.pro && state.res && state.res.ok && modelServe() && DRAW;
+    els.pip.hidden = !on;
+    if (!on) return;
+    const cv = els.pipCv, r = els.pip.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = Math.round(r.width * dpr), Hh = Math.round(r.height * dpr);
+    if (cv.width !== W || cv.height !== Hh) { cv.width = W; cv.height = Hh; }
+    const c = cv.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, Hh);
+    const m = model, fr = m.smp.frames, mt = Math.max(fr[0].t, Math.min(fr[fr.length - 1].t, modelTime(t)));
+    const i = Math.min(fr.length - 1, Math.max(0, Math.round(mt / (fr[1].t - fr[0].t))));
+    const f = fr[i];
+    // fit: the body (1 body height) takes half the inset's height, feet near the bottom
+    const s = (Hh * 0.54) / m.res.H, groundPx = Hh * 0.94;
+    const midX = (fr[0].lm[27].x + fr[fr.length - 1].lm[27].x) / 2;
+    const v = { x: W * 0.5 - midX * s, y: groundPx - m.res.groundY * s, s };
+    c.save();
+    if ((state.res.facing || 1) !== (m.res.facing || 1)) { c.translate(W, 0); c.scale(-1, 1); }
+    c.strokeStyle = 'rgba(255,255,255,0.25)'; c.lineWidth = Math.max(1, dpr);
+    c.beginPath(); c.moveTo(0, groundPx + 2 * dpr); c.lineTo(W, groundPx + 2 * dpr); c.stroke();
+    DRAW.body(c, v, f, { hand: 'right', racket: f.racket, groundPx, bodyScale: m.res.H });
+    if (f.ball) DRAW.ball(c, v, f.ball, s * m.res.H);
+    c.restore();
+  }
+
   /* ------------------------------------------------------------ playback */
   function seek(t) {
     if (!Number.isFinite(t)) return;
@@ -350,7 +633,7 @@
     state.speed = parseFloat(b.dataset.v); els.video.playbackRate = state.speed;
     els.speed.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
   });
-  for (const [btn, key] of [[els.tSkel, 'skeleton'], [els.tAng, 'angles'], [els.tPath, 'path']]) {
+  for (const [btn, key] of [[els.tSkel, 'skeleton'], [els.tAng, 'angles'], [els.tPath, 'path'], [els.tPro, 'pro']]) {
     btn.addEventListener('click', () => { state.show[key] = !state.show[key]; btn.setAttribute('aria-pressed', String(state.show[key])); paint(); });
   }
   document.addEventListener('keydown', (e) => {
@@ -370,6 +653,7 @@
     els.time.textContent = `${t.toFixed(2)} s`;
     if (!state.res || !state.res.ok) return;
     OV.draw(ctx, state.box, { w: v.videoWidth || 16, h: v.videoHeight || 9 }, state.res, t, state.show);
+    paintLive(t);
     const p = OV.phaseAt(state.res, t);
     if (p.key !== state.lastPhase) {
       els.phaseTag.textContent = p.label;
