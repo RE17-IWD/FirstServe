@@ -7,9 +7,9 @@
 <meta name="description" content="Film a tennis serve on any phone. First Serve draws the body points on your video, finds each part of the serve and gives one kid-friendly fix with a drill. Free, and your video never leaves your device.">
 <meta name="theme-color" content="#0b1726">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23d9f24a'/%3E%3Cpath d='M5 9c6 3 6 11 0 14M27 9c-6 3-6 11 0 14' stroke='%23fff' stroke-width='2.4' fill='none'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<!-- No third-party requests: no web fonts, CDNs or analytics. build.js fills in the script hashes. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-xsa9autFHpX4o0NuVzoscIImEpwwlzmb+7eZESd83Ig=' 'sha256-1aWFCvVw79hKMqjxci4ZgIyhgmW71p6BzVit4n2JwSs=' 'sha256-jj3YqOfq8qD7sybLKIdw1l/i6pN+q6zGYB5Hhf2spsE=' 'sha256-oFQ44TwRYILC15eNgfrab/NEanEUS+QnuLXLhP32alU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <style>
 :root {
   --ink: #0b1726;
@@ -29,7 +29,7 @@
   --accent: #1557d6;
   --radius: 18px;
   --shadow: 0 1px 2px rgba(11,23,38,.06), 0 8px 24px rgba(11,23,38,.06);
-  --font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
@@ -309,7 +309,7 @@ footer a { color: inherit; }
   <section class="band" id="how">
     <div class="wrap" style="padding:0">
       <h2>How it works</h2>
-      <p>Everything below happens inside your browser. Nothing is sent to a server.</p>
+      <p>Everything below happens inside your browser. Your video is never sent to a server.</p>
       <div class="how">
         <div class="card tip"><div class="n">A</div><h4>Find the body</h4><p>Google's free MediaPipe pose model finds 33 body points in every frame of your clip, right on your phone.</p></div>
         <div class="card tip"><div class="n">B</div><h4>Find the serve</h4><p>The toss, trophy pose, racket drop, contact and finish are found from how your arms and hips move.</p></div>
@@ -321,7 +321,8 @@ footer a { color: inherit; }
   <section class="band" id="privacy">
     <div class="wrap" style="padding:0">
       <h2>Privacy</h2>
-      <p>First Serve is built for young players, so it is private by design. Your video is opened by your own browser and analysed there. It is never uploaded, there are no accounts, and nothing is saved unless you choose to. You can turn off Wi-Fi after the page loads and it still works.</p>
+      <p>First Serve is built for young players, so it is private by design. Your video is opened by your own browser and analysed there. It is never uploaded, there are no accounts, and your video and results are not saved.</p>
+      <p>The page only downloads its own files from this website: the app, the demo clip and the pose model (about 21 MB the first time you analyse a video). It loads nothing from other companies: no ads, no trackers, no web fonts. After your first analysis the app is saved on this device, so it keeps working with no internet. Like any website, the host (GitHub Pages) can see that this page was visited, but never your video.</p>
     </div>
   </section>
 
@@ -505,10 +506,10 @@ footer a { color: inherit; }
     const peakR = argMax(0, n - 1, (i) => spR[i]), peakL = argMax(0, n - 1, (i) => spL[i]);
 
     // When does each hand first go (and stay) above the head?
-    const upTime = (j, from = 0) => {
-      for (let i = Math.max(0, from); i + 3 < n; i++) {
+    const upTime = (j, from = 0, run = 4) => {
+      for (let i = Math.max(0, from); i + run - 1 < n; i++) {
         let ok = true;
-        for (let k = i; k <= i + 3 && ok; k++) ok = P(k, j).y < P(k, L.nose).y - 0.02 * H0;
+        for (let k = i; k <= i + run - 1 && ok; k++) ok = P(k, j).y < P(k, L.nose).y - 0.02 * H0;
         if (ok) return i;
       }
       return -1;
@@ -517,12 +518,14 @@ footer a { color: inherit; }
     // Handedness. In a serve the toss hand goes up first and the racket hand comes over the
     // top later, so the hand that rises above the head second is the hitting hand. If both
     // rise at about the same time, the racket arm is the faster one.
+    // The racket hand is often above the head for only a handful of frames, and motion blur at
+    // contact can hide it, so two frames in a row are enough here. If only one hand is seen
+    // above the head we can't tell whether it was the toss or the hit (the slow toss arm is the
+    // one most likely to be seen), so the faster wrist decides.
     let hand = opts.hand;
-    const upR = upTime(L.rWr), upL = upTime(L.lWr);
+    const upR = upTime(L.rWr, 0, 2), upL = upTime(L.lWr, 0, 2);
     if (!hand || hand === 'auto') {
       if (upR >= 0 && upL >= 0 && Math.abs(upR - upL) > idx(0.12)) hand = upR > upL ? 'right' : 'left';
-      else if (upR >= 0 && upL < 0) hand = 'right';
-      else if (upL >= 0 && upR < 0) hand = 'left';
       else hand = spR[peakR] >= spL[peakL] ? 'right' : 'left';
     }
     const S = sideMap(hand);
@@ -539,7 +542,9 @@ footer a { color: inherit; }
         const below = (k) => P(k, S.hWr).y > P(k, S.hSh).y + 0.12 * H0;
         if (below(i) && below(i + 1)) down = i;
       }
-      const lo = down > 0 ? Math.max(upH, down - idx(0.5)) : upH;
+      // Search the whole stretch from when the hand went up until it comes down. (Starting the
+      // search 0.5 s before the hand comes down could cut off the real contact on slower swings.)
+      const lo = upH;
       const hi = down > 0 ? down : Math.min(n - 1, upH + idx(0.9));
       const top = argMin(lo, hi, (i) => P(i, S.hWr).y);
       const yTop = P(top, S.hWr).y;
@@ -591,6 +596,43 @@ footer a { color: inherit; }
     if (trophy < 0 || (hipY(trophy) - standEarly) / H < 0.025) trophy = argMin(contact - idx(1.3), contact - idx(0.08), (i) => P(i, S.tWr).y);
     if (trophy < 0 || contact - trophy < 3) {
       return { ok: false, reason: 'no-serve', message: "We couldn't find a full serve motion. Make sure the toss and the hit are both in the clip." };
+    }
+    // Is this actually a serve? Without this, standing still, waving, stretching or a forehand
+    // would still get a score and tips. A serve needs all of:
+    //  - the toss hand lifted to at least shoulder height before contact,
+    //  - the racket hand above the head before or around contact,
+    //  - a fast racket hand (a real swing, not a slow reach),
+    //  - the racket hand coming back down after contact (unless the clip ends first).
+    const NOT_SERVE = { ok: false, reason: 'no-serve', message: "We couldn't find a serve in this clip. Film one full serve, from the toss to the follow-through, with the whole body in the picture." };
+    const near = (lo, hi, fn) => { for (let i = Math.max(0, lo); i <= Math.min(n - 1, hi); i++) if (fn(i)) return true; return false; };
+    const sc = {};
+    sc.tossUp = near(contact - idx(1.5), contact, (i) => P(i, S.tWr).y < P(i, S.tSh).y);
+    // Motion blur often hides the racket hand at contact. When the model never saw it there,
+    // we can't check its height, so we don't hold that against the clip (reach is skipped below).
+    const seenWr = (i) => { const f = rawFrames[i]; return !!(f && f.lm && f.lm[S.hWr] && (f.lm[S.hWr].v ?? 1) >= 0.5); };
+    let seenN = 0, allN = 0;
+    for (let i = Math.max(0, contact - idx(0.1)); i <= Math.min(n - 1, contact + idx(0.1)); i++) { allN++; if (seenWr(i)) seenN++; }
+    const contactHidden = seenN < allN * 0.5;
+    sc.hitUp = upH >= 0 || upTime(S.hWr, 0, 2) >= 0 || contactHidden || near(contact - idx(0.15), contact + idx(0.15), (i) => P(i, S.hWr).y < P(i, L.nose).y - 0.02 * H);
+    // (Speed here ignores visibility: in dim light MediaPipe is unsure of the wrist, but the
+    // smoothed path still shows whether the hand moved fast.)
+    let peak = 0;
+    for (let i = Math.max(1, contact - idx(0.5)); i <= Math.min(n - 2, contact + idx(0.5)); i++) {
+      peak = Math.max(peak, dist(P(i - 1, S.hWr), P(i + 1, S.hWr)) / ((frames[i + 1].t - frames[i - 1].t) || 2 * dt) / H);
+    }
+    sc.speed = peak * slow;
+    const after = (frames[n - 1].t - frames[contact].t) / slow;
+    sc.comesDown = after < 0.5 || near(contact + 1, contact + idx(1.2), (i) => P(i, S.hWr).y > P(contact, S.hWr).y + 0.1 * H);
+    if (!sc.tossUp || !sc.hitUp || sc.speed < 1.8 || !sc.comesDown) {
+      // A hand picked by the user that doesn't fit: say so rather than "no serve".
+      if (opts.hand === 'left' || opts.hand === 'right') {
+        const auto = analyze(rawFrames, { ...opts, hand: 'auto' });
+        if (auto.ok && auto.hand !== opts.hand) {
+          return { ok: false, reason: 'wrong-hand', suggestHand: auto.hand, gate: sc,
+            message: `This looks like a ${auto.hand}-handed serve. Switch the hand setting to Auto or ${auto.hand === 'left' ? 'Left' : 'Right'} to see the results.` };
+        }
+      }
+      return { ...NOT_SERVE, gate: sc };
     }
     const toss = argMax(Math.max(w0, trophy - idx(1.4)), trophy, (i) => P(i, S.tWr).y);           // arm lowest before lifting
     const drop = argMax(trophy + 1, contact - 1, (i) => P(i, S.hWr).y - P(i, S.hSh).y); // racket hand lowest behind
@@ -736,6 +778,12 @@ footer a { color: inherit; }
         c.detail = 'Your feet were out of the picture, so this one was skipped';
       }
     }
+    if (contactHidden) {
+      for (const c of checks) if (c.key === 'reach') {
+        c.status = 'unknown'; c.measured = c.score; c.score = null;
+        c.detail = "Your racket hand was a blur at contact, so this one was skipped";
+      }
+    }
     const scored = checks.filter((c) => c.score != null);
 
     const overall = Math.round(scored.reduce((s, c) => s + c.score, 0) / scored.length);
@@ -746,6 +794,7 @@ footer a { color: inherit; }
     const focusList = needWork.length ? needWork : sorted.filter((c) => c.status === 'good');
     const warnings = [];
     if (legsHidden) warnings.push('Your feet were cut off in this video, so knee bend and leg drive were skipped. Next time, step the camera back so the whole body fits, from feet to racket.');
+    if (contactHidden) warnings.push("We couldn't see your racket hand at the moment you hit the ball, so reach was skipped. Brighter light or a faster shutter (slow-motion mode) helps.");
     if (vis < 0.6) warnings.push('Parts of the body were hard to see. Better light and the whole body in frame will make results more accurate.');
     if (view.key === 'front') warnings.push('This looks like it was filmed from the front or behind. Knee bend, reach and leg drive are most accurate when the camera films from the side.');
     if (dt * slow > 1 / 20) warnings.push('The video has a low frame rate, so fast moments like contact may be missed.');
@@ -904,18 +953,16 @@ footer a { color: inherit; }
    ========================================================================== */
 (function (root) {
   'use strict';
-  // The hosted site serves its own copy of the library, wasm and model (see tools/site.js), so
-  // it keeps working if a CDN is blocked (school networks often block them). The CDN is the fallback.
+  // The library, wasm and model are always loaded from this site (tools/site.js copies them in),
+  // never from a CDN. Two reasons: the page holds a child's video, so we don't run code from a
+  // third party next to it (the page's Content-Security-Policy blocks other hosts anyway), and
+  // school networks often block CDNs. Pages served from somewhere else (dev tools) can point
+  // window.FS_ASSET_BASE at the folder that holds vendor/ and models/.
   const VERSION = '0.10.32';
-  const MP_LOCAL = 'vendor/tasks-vision';
-  const MP_CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.32';
-  const MODEL_LOCAL = 'models/pose_landmarker_full.task';
-  const MODEL_CDN = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task';
-  let MP = MP_CDN, MODEL = MODEL_CDN;
-  const abs = (p) => new URL(p, (typeof document !== 'undefined' && document.baseURI) || 'http://localhost/').href;
-  async function exists(url) {
-    try { const r = await fetch(url, { method: 'HEAD' }); return r.ok; } catch (e) { return false; }
-  }
+  const BASE = (typeof root.FS_ASSET_BASE === 'string' && root.FS_ASSET_BASE) || '';
+  const abs = (p) => new URL(BASE + p, (typeof document !== 'undefined' && document.baseURI) || 'http://localhost/').href;
+  const MP = abs('vendor/tasks-vision');
+  const MODEL = abs('models/pose_landmarker_full.task');
   const SAMPLE_FPS = 30, MAX_SECONDS = 12, MIN_CONFIDENCE = 0.5;
   const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 
@@ -925,8 +972,6 @@ footer a { color: inherit; }
   let lib = null, delegateOk = null;
   async function getLandmarker(opts = {}) {
     if (!lib) {
-      if (await exists(abs(MP_LOCAL + '/vision_bundle.mjs'))) MP = abs(MP_LOCAL);
-      if (await exists(abs(MODEL_LOCAL))) MODEL = abs(MODEL_LOCAL);
       const vision = await timeout(import(MP + '/vision_bundle.mjs'), 20000);
       const files = await timeout(vision.FilesetResolver.forVisionTasks(MP + '/wasm'), 20000);
       lib = { vision, files };
@@ -941,15 +986,26 @@ footer a { color: inherit; }
     catch (e) { const l = await timeout(make('CPU'), 30000); delegateOk = 'CPU'; return l; }
   }
 
-  const seekVideo = (v, t) => new Promise((res) => { const h = () => { v.removeEventListener('seeked', h); res(); }; v.addEventListener('seeked', h); v.currentTime = t; });
+  // Seeks and waits for the frame. Gives up after a few seconds (a broken file or a swapped
+  // video src can mean 'seeked' never fires), so the app can't hang on the progress screen.
+  const seekVideo = (v, t, ms = 5000) => new Promise((res, rej) => {
+    const done = (ok) => { clearTimeout(timer); v.removeEventListener('seeked', h); ok ? res() : rej(new Error('The video stopped responding while we read it.')); };
+    const h = () => done(true);
+    const timer = setTimeout(() => done(false), ms);
+    v.addEventListener('seeked', h);
+    v.currentTime = t;
+  });
 
   // Samples the video on a fixed 30 fps grid by seeking, and runs the pose model on each frame.
   // Returns { aspect, duration, frames: [{ t, lm: [{x, y, v}] | null }] } with x scaled by width/height.
-  async function extractFrames(video, lmk, onProgress) {
+  // isCancelled (optional): checked before every frame; when it returns true we stop early.
+  async function extractFrames(video, lmk, onProgress, isCancelled) {
     const aspect = video.videoWidth / video.videoHeight, dur = Math.min(video.duration, MAX_SECONDS);
     const frames = [];
     for (let t = 0; t < dur; t += 1 / SAMPLE_FPS) {
+      if (isCancelled && isCancelled()) break;
       await seekVideo(video, t);
+      if (isCancelled && isCancelled()) break;
       const r = lmk.detectForVideo(video, Math.round(t * 1000) + 1);
       const p = r.landmarks && r.landmarks[0];
       frames.push({ t, lm: p ? p.map((q) => ({ x: q.x * aspect, y: q.y, v: q.visibility ?? 1 })) : null });
@@ -958,7 +1014,7 @@ footer a { color: inherit; }
     return { aspect, duration: dur, frames };
   }
 
-  const api = { VERSION, get MP() { return MP; }, get MODEL() { return MODEL; }, SAMPLE_FPS, MAX_SECONDS, getLandmarker, extractFrames, seekVideo };
+  const api = { VERSION, MP, MODEL, SAMPLE_FPS, MAX_SECONDS, getLandmarker, extractFrames, seekVideo };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FSPose = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -1189,6 +1245,7 @@ footer a { color: inherit; }
   const state = {
     res: null, frames: null, source: 'demo', name: '', hand: 'auto', speed: 0.5,
     show: { skeleton: true, angles: true, path: true }, focus: null, lastPhase: null, loop: null, url: null,
+    run: 0, // bumped by every new video/demo (and Cancel); older runs see the change and stop
   };
 
   /* ------------------------------------------------------------ busy panel */
@@ -1198,6 +1255,9 @@ footer a { color: inherit; }
     els.busyText.textContent = text || '';
     els.busyFill.parentElement.style.display = pct == null ? 'none' : '';
     els.busyFill.style.width = `${Math.round((pct || 0) * 100)}%`;
+    // Progress updates repeat the same buttons; keep them so a tap on Cancel isn't lost mid-rebuild.
+    if (actions && actions === busy.lastActs) return;
+    busy.lastActs = actions;
     els.busyActs.innerHTML = '';
     for (const a of actions || []) {
       const b = document.createElement(a.href ? 'a' : 'button');
@@ -1238,18 +1298,23 @@ footer a { color: inherit; }
 
   /* ------------------------------------------------------------ demo */
   async function loadDemo() {
+    const run = ++state.run;
     state.source = 'demo';
+    if (state.url) { URL.revokeObjectURL(state.url); state.url = null; }
     busy('Loading the demo serve', 'A real player, analysed with the same code that runs on your video.', null);
     try {
       const meta = await (await fetch('demo/demo.json')).json();
+      if (run !== state.run) return;
       await loadVideo(meta.video);
+      if (run !== state.run) return;
       setStageShape();
       state.frames = meta.frames; state.hand = 'auto'; state.name = meta.title || 'Demo serve';
       els.srcText.textContent = meta.label || 'Demo serve · real player';
-      els.credit.innerHTML = meta.credit ? `Demo video: ${meta.credit}` : '';
+      els.credit.textContent = meta.credit ? `Demo video: ${meta.credit}` : '';
       analyzeAndShow();
     } catch (e) {
-      busy('Pick a serve video to start', 'The demo could not load here (it needs the page to be served from a website, not opened as a file). You can still analyse your own clip.', null,
+      if (run !== state.run) return;
+      busy('Pick a serve video to start', 'The demo could not load here (you may be offline, or the page was opened as a file). You can still analyse your own clip.', null,
         [{ label: 'Choose a video', primary: true, onClick: () => els.file.click() }]);
     }
   }
@@ -1261,6 +1326,8 @@ footer a { color: inherit; }
       busy("That doesn't look like a video", 'Pick a video file of one serve.', null, [{ label: 'Choose another', primary: true, onClick: () => els.file.click() }]);
       return;
     }
+    const run = ++state.run;
+    const stale = () => run !== state.run;
     pause();
     if (state.url) URL.revokeObjectURL(state.url);
     state.url = URL.createObjectURL(file);
@@ -1270,33 +1337,45 @@ footer a { color: inherit; }
     clearResults();
     busy('Opening your video', 'Your video stays on this device. Nothing is uploaded.', 0);
     try { await loadVideo(state.url); } catch (e) {
+      if (stale()) return;
       busy("This video won't open in your browser", 'Try a different clip, or record it again with the normal camera app (MP4 or MOV).', null,
         [{ label: 'Choose another', primary: true, onClick: () => els.file.click() }]);
       return;
     }
+    if (stale()) return;
     setStageShape();
-    if (els.video.duration > Pose.MAX_SECONDS + 0.5) {
-      // Long clips: we analyse the first 12 s. Say so up front.
-      els.busyText.textContent = `Your clip is ${Math.round(els.video.duration)} s long, so we'll look at the first ${Pose.MAX_SECONDS} s. A clip of just one serve works best.`;
-    }
-    busy('Loading the pose model', 'The first time takes a few seconds (about 10 MB). After that it is cached.', 0.02);
+    // Long clips: we analyse the first 12 s. Say so in every progress message so it isn't lost.
+    const longNote = els.video.duration > Pose.MAX_SECONDS + 0.5
+      ? ` Your clip is ${Math.round(els.video.duration)} s long, so we'll look at the first ${Pose.MAX_SECONDS} s.` : '';
+    const cancel = [{ label: 'Cancel', onClick: () => {
+      state.run++;
+      busy('Cancelled', 'Pick another video, or watch the demo serve.', null, [{ label: 'Choose a video', primary: true, onClick: () => els.file.click() }]);
+    } }];
+    busy('Loading the pose model', 'The first time this downloads about 21 MB, so Wi-Fi is best. After that it is saved on this device.' + longNote, 0.02, cancel);
     let lmk;
     try { lmk = await Pose.getLandmarker(); } catch (e) {
+      if (stale()) return;
       busy("Couldn't load the pose model", 'Check your internet connection and try again. (The model downloads once; your video is never sent anywhere.)', null,
         [{ label: 'Try again', primary: true, onClick: () => analyzeFile(file) }]);
       return;
     }
+    if (stale()) { if (lmk.close) lmk.close(); return; }
     try {
       const t0 = performance.now();
       const out = await Pose.extractFrames(els.video, lmk, (k, total, p) => {
+        if (stale()) return;
         const left = p > 0.05 ? Math.max(1, Math.round(((performance.now() - t0) / p) * (1 - p) / 1000)) : null;
-        busy('Finding body points', `Frame ${k} of ${total}${left ? ` · about ${left} s left` : ''}. This all happens on your device.`, 0.05 + 0.9 * p);
-      });
-      lmk.close && lmk.close();
+        busy('Finding body points', `Frame ${k} of ${total}${left ? ` · about ${left} s left` : ''}. This all happens on your device.` + longNote, 0.05 + 0.9 * p, cancel);
+      }, stale);
+      if (stale()) return;
       state.frames = out.frames;
     } catch (e) {
-      busy('Something went wrong reading the video', String(e.message || e), null, [{ label: 'Choose another', primary: true, onClick: () => els.file.click() }]);
+      if (stale()) return;
+      busy('Something went wrong reading the video', 'Try the clip again, or record it with the normal camera app (MP4 or MOV).', null, [{ label: 'Choose another', primary: true, onClick: () => els.file.click() }]);
       return;
+    } finally {
+      // Free the model's memory (several MB, plus GPU buffers) whether we finished, failed or were cancelled.
+      if (lmk.close) { try { lmk.close(); } catch (e) { /* already closed */ } }
     }
     analyzeAndShow();
   }
@@ -1307,6 +1386,14 @@ footer a { color: inherit; }
     state.res = res;
     if (!res.ok) {
       clearResults();
+      if (res.reason === 'wrong-hand') {
+        const h = res.suggestHand === 'left' ? 'Left' : 'Right';
+        busy(`This looks like a ${h.toLowerCase()}-handed serve`, res.message, null, [
+          { label: `Use ${h}-handed`, primary: true, onClick: () => { state.hand = 'auto'; analyzeAndShow(); } },
+          { label: 'Try another video', onClick: () => els.file.click() },
+        ]);
+        return;
+      }
       const acts = [{ label: 'Try another video', primary: true, onClick: () => els.file.click() }, { label: 'How to film', href: '#film', onClick: () => idle() }];
       busy(res.reason === 'no-body' ? 'We need to see the whole body' : "We couldn't find a serve", res.message, null, acts);
       return;
@@ -1435,7 +1522,7 @@ footer a { color: inherit; }
     for (const b of els.strip.querySelectorAll('.kf')) {
       if (state.res !== myRes) { tmp.remove(); return; }
       const t = parseFloat(b.dataset.t);
-      await Pose.seekVideo(tmp, Math.min(t, (tmp.duration || t) - 0.001));
+      try { await Pose.seekVideo(tmp, Math.min(t, (tmp.duration || t) - 0.001)); } catch (e) { break; }
       await Promise.race([new Promise((r) => (tmp.requestVideoFrameCallback ? tmp.requestVideoFrameCallback(() => r()) : r())), new Promise((r) => setTimeout(r, 250))]);
       const cv = b.querySelector('canvas'), c2 = cv.getContext('2d');
       // crop around the player
@@ -1535,6 +1622,12 @@ footer a { color: inherit; }
 
   // Test hook: tools and automated checks can feed landmarks straight in.
   window.FirstServeApp = { state, analyzeAndShow, loadDemo, analyzeFile, seek, play, pause };
+
+  // Offline support: the service worker (site/sw.js) keeps the app and model on this device
+  // after the first analysis. It only exists on the built website, so a failure is ignored.
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
 
   fitCanvas();
   clearResults();

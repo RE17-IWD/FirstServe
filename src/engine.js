@@ -170,10 +170,10 @@
     const peakR = argMax(0, n - 1, (i) => spR[i]), peakL = argMax(0, n - 1, (i) => spL[i]);
 
     // When does each hand first go (and stay) above the head?
-    const upTime = (j, from = 0) => {
-      for (let i = Math.max(0, from); i + 3 < n; i++) {
+    const upTime = (j, from = 0, run = 4) => {
+      for (let i = Math.max(0, from); i + run - 1 < n; i++) {
         let ok = true;
-        for (let k = i; k <= i + 3 && ok; k++) ok = P(k, j).y < P(k, L.nose).y - 0.02 * H0;
+        for (let k = i; k <= i + run - 1 && ok; k++) ok = P(k, j).y < P(k, L.nose).y - 0.02 * H0;
         if (ok) return i;
       }
       return -1;
@@ -182,12 +182,14 @@
     // Handedness. In a serve the toss hand goes up first and the racket hand comes over the
     // top later, so the hand that rises above the head second is the hitting hand. If both
     // rise at about the same time, the racket arm is the faster one.
+    // The racket hand is often above the head for only a handful of frames, and motion blur at
+    // contact can hide it, so two frames in a row are enough here. If only one hand is seen
+    // above the head we can't tell whether it was the toss or the hit (the slow toss arm is the
+    // one most likely to be seen), so the faster wrist decides.
     let hand = opts.hand;
-    const upR = upTime(L.rWr), upL = upTime(L.lWr);
+    const upR = upTime(L.rWr, 0, 2), upL = upTime(L.lWr, 0, 2);
     if (!hand || hand === 'auto') {
       if (upR >= 0 && upL >= 0 && Math.abs(upR - upL) > idx(0.12)) hand = upR > upL ? 'right' : 'left';
-      else if (upR >= 0 && upL < 0) hand = 'right';
-      else if (upL >= 0 && upR < 0) hand = 'left';
       else hand = spR[peakR] >= spL[peakL] ? 'right' : 'left';
     }
     const S = sideMap(hand);
@@ -204,7 +206,9 @@
         const below = (k) => P(k, S.hWr).y > P(k, S.hSh).y + 0.12 * H0;
         if (below(i) && below(i + 1)) down = i;
       }
-      const lo = down > 0 ? Math.max(upH, down - idx(0.5)) : upH;
+      // Search the whole stretch from when the hand went up until it comes down. (Starting the
+      // search 0.5 s before the hand comes down could cut off the real contact on slower swings.)
+      const lo = upH;
       const hi = down > 0 ? down : Math.min(n - 1, upH + idx(0.9));
       const top = argMin(lo, hi, (i) => P(i, S.hWr).y);
       const yTop = P(top, S.hWr).y;
@@ -256,6 +260,43 @@
     if (trophy < 0 || (hipY(trophy) - standEarly) / H < 0.025) trophy = argMin(contact - idx(1.3), contact - idx(0.08), (i) => P(i, S.tWr).y);
     if (trophy < 0 || contact - trophy < 3) {
       return { ok: false, reason: 'no-serve', message: "We couldn't find a full serve motion. Make sure the toss and the hit are both in the clip." };
+    }
+    // Is this actually a serve? Without this, standing still, waving, stretching or a forehand
+    // would still get a score and tips. A serve needs all of:
+    //  - the toss hand lifted to at least shoulder height before contact,
+    //  - the racket hand above the head before or around contact,
+    //  - a fast racket hand (a real swing, not a slow reach),
+    //  - the racket hand coming back down after contact (unless the clip ends first).
+    const NOT_SERVE = { ok: false, reason: 'no-serve', message: "We couldn't find a serve in this clip. Film one full serve, from the toss to the follow-through, with the whole body in the picture." };
+    const near = (lo, hi, fn) => { for (let i = Math.max(0, lo); i <= Math.min(n - 1, hi); i++) if (fn(i)) return true; return false; };
+    const sc = {};
+    sc.tossUp = near(contact - idx(1.5), contact, (i) => P(i, S.tWr).y < P(i, S.tSh).y);
+    // Motion blur often hides the racket hand at contact. When the model never saw it there,
+    // we can't check its height, so we don't hold that against the clip (reach is skipped below).
+    const seenWr = (i) => { const f = rawFrames[i]; return !!(f && f.lm && f.lm[S.hWr] && (f.lm[S.hWr].v ?? 1) >= 0.5); };
+    let seenN = 0, allN = 0;
+    for (let i = Math.max(0, contact - idx(0.1)); i <= Math.min(n - 1, contact + idx(0.1)); i++) { allN++; if (seenWr(i)) seenN++; }
+    const contactHidden = seenN < allN * 0.5;
+    sc.hitUp = upH >= 0 || upTime(S.hWr, 0, 2) >= 0 || contactHidden || near(contact - idx(0.15), contact + idx(0.15), (i) => P(i, S.hWr).y < P(i, L.nose).y - 0.02 * H);
+    // (Speed here ignores visibility: in dim light MediaPipe is unsure of the wrist, but the
+    // smoothed path still shows whether the hand moved fast.)
+    let peak = 0;
+    for (let i = Math.max(1, contact - idx(0.5)); i <= Math.min(n - 2, contact + idx(0.5)); i++) {
+      peak = Math.max(peak, dist(P(i - 1, S.hWr), P(i + 1, S.hWr)) / ((frames[i + 1].t - frames[i - 1].t) || 2 * dt) / H);
+    }
+    sc.speed = peak * slow;
+    const after = (frames[n - 1].t - frames[contact].t) / slow;
+    sc.comesDown = after < 0.5 || near(contact + 1, contact + idx(1.2), (i) => P(i, S.hWr).y > P(contact, S.hWr).y + 0.1 * H);
+    if (!sc.tossUp || !sc.hitUp || sc.speed < 1.8 || !sc.comesDown) {
+      // A hand picked by the user that doesn't fit: say so rather than "no serve".
+      if (opts.hand === 'left' || opts.hand === 'right') {
+        const auto = analyze(rawFrames, { ...opts, hand: 'auto' });
+        if (auto.ok && auto.hand !== opts.hand) {
+          return { ok: false, reason: 'wrong-hand', suggestHand: auto.hand, gate: sc,
+            message: `This looks like a ${auto.hand}-handed serve. Switch the hand setting to Auto or ${auto.hand === 'left' ? 'Left' : 'Right'} to see the results.` };
+        }
+      }
+      return { ...NOT_SERVE, gate: sc };
     }
     const toss = argMax(Math.max(w0, trophy - idx(1.4)), trophy, (i) => P(i, S.tWr).y);           // arm lowest before lifting
     const drop = argMax(trophy + 1, contact - 1, (i) => P(i, S.hWr).y - P(i, S.hSh).y); // racket hand lowest behind
@@ -401,6 +442,12 @@
         c.detail = 'Your feet were out of the picture, so this one was skipped';
       }
     }
+    if (contactHidden) {
+      for (const c of checks) if (c.key === 'reach') {
+        c.status = 'unknown'; c.measured = c.score; c.score = null;
+        c.detail = "Your racket hand was a blur at contact, so this one was skipped";
+      }
+    }
     const scored = checks.filter((c) => c.score != null);
 
     const overall = Math.round(scored.reduce((s, c) => s + c.score, 0) / scored.length);
@@ -411,6 +458,7 @@
     const focusList = needWork.length ? needWork : sorted.filter((c) => c.status === 'good');
     const warnings = [];
     if (legsHidden) warnings.push('Your feet were cut off in this video, so knee bend and leg drive were skipped. Next time, step the camera back so the whole body fits, from feet to racket.');
+    if (contactHidden) warnings.push("We couldn't see your racket hand at the moment you hit the ball, so reach was skipped. Brighter light or a faster shutter (slow-motion mode) helps.");
     if (vis < 0.6) warnings.push('Parts of the body were hard to see. Better light and the whole body in frame will make results more accurate.');
     if (view.key === 'front') warnings.push('This looks like it was filmed from the front or behind. Knee bend, reach and leg drive are most accurate when the camera films from the side.');
     if (dt * slow > 1 / 20) warnings.push('The video has a low frame rate, so fast moments like contact may be missed.');

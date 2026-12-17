@@ -25,7 +25,7 @@ Build: `npm run build`. Test: `npm test` (Node built-in runner, no installs). Ru
 
 ## How the analysis works
 - **Frame format:** `{ t, lm: [{x, y, v} × 33] }` using MediaPipe landmark indices. x is multiplied by width/height so angles aren't distorted.
-- **Pose model:** `@mediapipe/tasks-vision@0.10.14`, `pose_landmarker_full`, VIDEO mode. Frames are sampled at 30 fps by seeking.
+- **Pose model:** `@mediapipe/tasks-vision@0.10.32`, self-hosted (no CDN), `pose_landmarker_full`, VIDEO mode. Frames are sampled at 30 fps by seeking.
 - **Preprocessing:** missing frames are filled by interpolation, then smoothed with a 5-frame moving average. Body scale H = (ankles − nose) × 1.07, and all distances are divided by H.
 - **Handedness:** the hitting wrist peaks after the toss wrist. The user can override it.
 - **Phases:**

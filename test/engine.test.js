@@ -115,10 +115,58 @@ for (const k of KEYS) {
 }
 
 test('hand override is respected', () => {
-  assert.equal(run(sample('intermediate'), { hand: 'left' }).hand, 'left');
-  assert.equal(run(toLefty(sample('intermediate')), { hand: 'right' }).hand, 'right');
+  assert.equal(run(sample('intermediate'), { hand: 'right' }).hand, 'right');
+  assert.equal(run(toLefty(sample('intermediate')), { hand: 'left' }).hand, 'left');
   assert.equal(run(toLefty(sample('intermediate')), { hand: 'auto' }).hand, 'left');
 });
+
+test('a wrong hand override says which hand it looks like instead of scoring nonsense', () => {
+  const res = FS.analyze(sample('advanced'), { hand: 'left' });
+  assert.equal(res.ok, false);
+  assert.equal(res.reason, 'wrong-hand');
+  assert.equal(res.suggestHand, 'right');
+});
+
+// ---------------------------------------------------------------- not a serve
+// Standing still, waving or stretching used to get a score and tips.
+test('clips that are not a serve are refused', () => {
+  const base = sample('advanced')[0].lm;
+  const still = Array.from({ length: 90 }, (_, i) => ({ t: i / 30, lm: base.map((p) => ({ ...p })) }));
+  let s = 1; const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296 - 0.5);
+  const jitter = still.map((f) => ({ ...f, lm: f.lm.map((p) => ({ ...p, x: p.x + rnd() * 0.02, y: p.y + rnd() * 0.02 })) }));
+  const wave = still.map((f, i) => {
+    const lm = f.lm.map((p) => ({ ...p })), ph = Math.max(0, Math.sin((i / 90) * 4 * Math.PI)), sh = lm[12];
+    lm[14] = { x: sh.x, y: sh.y - 0.09 * ph, v: 1 }; lm[16] = { x: sh.x + 0.02, y: sh.y - 0.25 * ph + 0.1 * (1 - ph), v: 1 };
+    return { ...f, lm };
+  });
+  const stretch = still.map((f, i) => {
+    const lm = f.lm.map((p) => ({ ...p })), ph = Math.max(0, Math.sin((i / 90) * 2 * Math.PI));
+    for (const [sI, e, w] of [[11, 13, 15], [12, 14, 16]]) { const sh = lm[sI]; lm[e] = { x: sh.x, y: sh.y - 0.09 * ph + 0.09 * (1 - ph), v: 1 }; lm[w] = { x: sh.x, y: sh.y - 0.18 * ph + 0.17 * (1 - ph), v: 1 }; }
+    return { ...f, lm };
+  });
+  const walk = Array.from({ length: 120 }, (_, i) => {
+    const lm = base.map((p) => ({ ...p, x: p.x + i * 0.006 })), ph = Math.sin(i / 8);
+    lm[27].x += 0.05 * ph; lm[28].x -= 0.05 * ph; lm[15].x += 0.05 * ph; lm[16].x -= 0.05 * ph;
+    return { t: i / 30, lm };
+  });
+  for (const [name, fr] of Object.entries({ still, jitter, wave, stretch, walk })) {
+    const res = FS.analyze(fr);
+    assert.equal(res.ok, false, name);
+    assert.equal(res.reason, 'no-serve', name);
+  }
+});
+
+// ---------------------------------------------------------------- contact hidden by blur
+for (const k of KEYS) {
+  test(`${k}: losing the racket hand at contact keeps handedness and skips reach`, () => {
+    const s = sample(k), c = clean[k].phases.find((p) => p.key === 'contact').i;
+    for (const w of [2, 4]) {
+      const res = run(s.map((f, i) => (Math.abs(i - c) <= w ? { t: f.t, lm: null } : f)));
+      assert.equal(res.hand, 'right', `±${w}`);
+      assertClose(res.overall, clean[k].overall, 8, `overall ±${w}`);
+    }
+  });
+}
 
 // ---------------------------------------------------------------- dropped frames
 for (const k of KEYS) {

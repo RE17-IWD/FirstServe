@@ -54,8 +54,13 @@ class TestExtractHelpers(unittest.TestCase):
 
     def test_constants_match_pose_js(self):
         src = (ROOT / "src" / "pose.js").read_text(encoding="utf-8")
-        self.assertIn(extract.MODEL_URL, src)
-        self.assertIn(f"tasks-vision@{extract.MEDIAPIPE_VERSION}", src)
+        # The browser loads the model from its own site; tools/site.js only publishes the file
+        # with this exact hash, so both sides run the same model.
+        site = (ROOT / "tools" / "site.js").read_text(encoding="utf-8")
+        self.assertIn(extract.MODEL_SHA256, site)
+        self.assertIn(f"VERSION = '{extract.MEDIAPIPE_VERSION}'", src)
+        pkg = (ROOT / "package.json").read_text(encoding="utf-8")
+        self.assertIn(f'"@mediapipe/tasks-vision": "{extract.MEDIAPIPE_VERSION}"', pkg)
         self.assertIn(f"SAMPLE_FPS = {extract.SAMPLE_FPS}", src)
         self.assertIn(f"MAX_SECONDS = {int(extract.MAX_SECONDS)}", src)
         self.assertIn(f"MIN_CONFIDENCE = {extract.MIN_CONFIDENCE}", src)

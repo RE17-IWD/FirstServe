@@ -1,18 +1,21 @@
 # Kids' clips need signed parent consent and must never be committed.
 # Pro footage is for private testing only.
-*.mp4
-*.mov
-*.m4v
-*.avi
-*.webm
-*.MOV
-*.MP4
-data/private/
+# Video files in any letter case (.mp4, .MP4, .Mp4 ...), including Android's .3gp and .mkv.
+*.[mM][pP]4
+*.[mM][oO][vV]
+*.[mM]4[vV]
+*.[aA][vV][iI]
+*.[wW][eE][bB][mM]
+*.[mM][kK][vV]
+*.3[gG][pP]
+*.3[gG]2
+*.[hH][eE][iI][cC]
 clips/
 
-# Datasets are downloaded, not committed
-data/thetis/
-data/raw/
+# All data and results stay local: landmark JSON from kids' clips is personal data too.
+# (extract.py writes to data/landmarks/ by default; score.js output goes to results/.)
+data/
+results/
 
 # Local / generated
 node_modules/
@@ -21,22 +24,11 @@ __pycache__/
 *.pyc
 .DS_Store
 Thumbs.db
+models/
+site/
 
 # Private notes for Claude Code
 CLAUDE.local.md
 
-# Local tool output
-data/tmp/
-models/
-results/private/
-
-# Built website (npm run site) and local test media
-site/
-data/thetis_rgb
-
 # Free-license (Pexels) demo clip is shipped on purpose
 !demo/demo.mp4
-
-# Private test media and landmarks (YouTube, THETIS): never committed
-data/web/
-data/thetis_lm/

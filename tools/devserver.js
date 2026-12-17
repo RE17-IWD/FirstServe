@@ -16,7 +16,9 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 
 // Resolve a URL path inside base, refusing anything that escapes it (../ etc).
 function inside(base, urlPath) {
-  const p = path.resolve(base, '.' + path.posix.normalize('/' + decodeURIComponent(urlPath)));
+  let dec;
+  try { dec = decodeURIComponent(urlPath); } catch (e) { return null; } // bad %-encoding (e.g. /%E0) used to crash the server
+  const p = path.resolve(base, '.' + path.posix.normalize('/' + dec));
   return p === base || p.startsWith(base + path.sep) ? p : null;
 }
 
@@ -36,7 +38,15 @@ function serveFile(req, res, file) {
   });
 }
 
+const SITE = path.join(ROOT, 'site');
+const HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`]);
+
 http.createServer((req, res) => {
+  // Only answer requests addressed to this machine. Another website could otherwise use
+  // DNS rebinding to read the repo (including private clips in data/) through this server.
+  if (!HOSTS.has(req.headers.host || '')) { res.writeHead(403); return res.end('forbidden host'); }
+  const origin = req.headers.origin;
+  if (origin && !HOSTS.has(origin.replace(/^https?:\/\//, ''))) { res.writeHead(403); return res.end('forbidden origin'); }
   const url = new URL(req.url, 'http://localhost');
   if (req.method === 'POST' && url.pathname.startsWith('/save/')) {
     const out = inside(SAVE_ROOT, url.pathname.slice('/save'.length));
@@ -52,5 +62,7 @@ http.createServer((req, res) => {
   let file = inside(ROOT, url.pathname);
   if (!file) { res.writeHead(400); return res.end('bad path'); }
   if (url.pathname === '/') file = path.join(ROOT, 'first-serve.html');
+  // vendor/, models/ and sw.js only exist in the built site (npm run site): serve them from there.
+  if (!fs.existsSync(file)) { const alt = inside(SITE, url.pathname); if (alt) file = alt; }
   serveFile(req, res, file);
 }).listen(PORT, '127.0.0.1', () => console.log(`First Serve dev server: http://localhost:${PORT}/  (saves go to data/tmp/)`));

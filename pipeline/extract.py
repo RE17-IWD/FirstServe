@@ -27,6 +27,7 @@ import os
 import sys
 import time
 import urllib.error
+import hashlib
 import urllib.request
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
@@ -35,6 +36,8 @@ from pathlib import Path
 MEDIAPIPE_VERSION = "0.10.32"
 MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/pose_landmarker/"
              "pose_landmarker_full/float16/1/pose_landmarker_full.task")
+# Same file the website ships (tools/site.js checks this hash too), so results match.
+MODEL_SHA256 = "5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1"
 SAMPLE_FPS = 30
 MAX_SECONDS = 12.0
 MIN_CONFIDENCE = 0.5
@@ -103,6 +106,10 @@ def ensure_model(path: Path) -> Path:
             break
     if not tmp.exists() or (total and tmp.stat().st_size < total) or tmp.stat().st_size < 1_000_000:
         raise SystemExit(f"Could not download the model. Download it yourself from\n  {MODEL_URL}\nand save it as {path}")
+    got = hashlib.sha256(tmp.read_bytes()).hexdigest()
+    if got != MODEL_SHA256:
+        tmp.unlink(missing_ok=True)
+        raise SystemExit(f"The downloaded model has the wrong sha256 ({got}); expected {MODEL_SHA256}. Try again.")
     tmp.replace(path)
     return path
 

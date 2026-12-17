@@ -68,6 +68,10 @@ test('score.js writes one CSV row per JSON with the same scores as the app', () 
 test('score.js --hand overrides detection', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fs-score-'));
   fs.writeFileSync(path.join(dir, 'a.json'), JSON.stringify(asDoc('a', FS.makeSample('intermediate').frames)));
-  const csv = execFileSync(process.execPath, [SCRIPT, dir, '--hand', 'left'], { encoding: 'utf8' });
-  assert.equal(parseCSV(csv)[0].hand, 'left');
+  const csv = execFileSync(process.execPath, [SCRIPT, dir, '--hand', 'right'], { encoding: 'utf8' });
+  assert.equal(parseCSV(csv)[0].hand, 'right');
+  // A forced hand that doesn't fit the clip is reported, not scored.
+  const wrong = parseCSV(execFileSync(process.execPath, [SCRIPT, dir, '--hand', 'left'], { encoding: 'utf8' }))[0];
+  assert.equal(wrong.ok, '0');
+  assert.equal(wrong.reason, 'wrong-hand');
 });

@@ -16,6 +16,7 @@
      saves the landmarks in extract.py's JSON format, so the two can be compared.
      ?video=/data/tmp/synthetic/intermediate_30fps.mp4&delegate=CPU&out=parity/intermediate_30fps.json -->
 <p id="status">Loading…</p>
+<script>window.FS_ASSET_BASE = "/"; // devserver falls back to site/ for vendor/ and models/ (run npm run site first)</script>
 <script src="../src/pose.js"></script>
 <script>
 (async function () {
@@ -40,7 +41,7 @@
     format: 'first-serve-landmarks/1', source: src.split('/').pop(),
     video: { width: v.videoWidth, height: v.videoHeight, duration: v.duration },
     aspect: round(r.aspect, 6), sample_fps: P.SAMPLE_FPS,
-    model: { name: 'pose_landmarker_full', url: P.MODEL, mediapipe: P.MP.split('@').pop(), runtime: 'browser', delegate: delegate || 'auto' },
+    model: { name: 'pose_landmarker_full', url: P.MODEL, mediapipe: P.VERSION, runtime: 'browser', delegate: delegate || 'auto' },
     frames: r.frames.map((f) => ({ t: round(f.t, 6), lm: f.lm && f.lm.map((p) => ({ x: round(p.x, 5), y: round(p.y, 5), v: round(p.v, 3) })) })),
   };
   const s = await fetch('/save/' + out, { method: 'POST', body: JSON.stringify(doc) });
