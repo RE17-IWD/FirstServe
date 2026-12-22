@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0b1726">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23d9f24a'/%3E%3Cpath d='M5 9c6 3 6 11 0 14M27 9c-6 3-6 11 0 14' stroke='%23fff' stroke-width='2.4' fill='none'/%3E%3C/svg%3E">
 <!-- No third-party requests: no web fonts, CDNs or analytics. build.js fills in the script hashes. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-+1nMNT094zVA5kSUPWx2R9MzLXBTTwAnWsLxcpKFza4=' 'sha256-2VoaQXCHlHo7hXAfmRXaMskNKwq4dN3bBRWRrewzni4=' 'sha256-vVf7oOZgw9w6KyJC2LWTNluQaBU/LjsAEQZDwKBDNKE=' 'sha256-zNQmUzmDF4xmC9xJWL5MQPvqbVzMnr9e2CNacRom+ks=' 'sha256-IXyYrgDvNQdiL9FtXrK4u2SDfVVQIEy9gXDe2gG+AmY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-+1nMNT094zVA5kSUPWx2R9MzLXBTTwAnWsLxcpKFza4=' 'sha256-2VoaQXCHlHo7hXAfmRXaMskNKwq4dN3bBRWRrewzni4=' 'sha256-vVf7oOZgw9w6KyJC2LWTNluQaBU/LjsAEQZDwKBDNKE=' 'sha256-zNQmUzmDF4xmC9xJWL5MQPvqbVzMnr9e2CNacRom+ks=' 'sha256-EQuZiP7x8mig29hO21B8fx7M72rOQfADpqm8SfGrK94='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <style>
 :root {
@@ -2322,7 +2322,7 @@ footer a { color: inherit; }
       const hand = interp(tel.hand, t), elbow = interp(tel.elbow, t), knee = interp(tel.knee, t), toss = interp(tel.toss, t), hip = interp(tel.hip, t);
       const f2 = (v) => (v == null ? '–' : v.toFixed(2)), f0 = (v) => (v == null ? '–' : Math.round(v));
       els.hudHand.innerHTML = `${f2(hand)}<i>× height</i>`;
-      els.hudElbow.innerHTML = elbow == null ? `n/a<i>wrong angle</i>` : `${f0(elbow)}<i>°</i>`;
+      els.hudElbow.innerHTML = elbow == null ? `n/a<i>hidden</i>` : `${f0(elbow)}<i>°</i>`;
       els.hudKnee.innerHTML = knee == null ? `n/a<i>leg hidden</i>` : `${f0(knee)}<i>°</i>`;
       els.readout.innerHTML = [
         ['Racket hand', GC.hand, `${f2(hand)}×`], ['Toss hand', GC.toss, `${f2(toss)}×`], ['Hips', '#8a94a3', `${f2(hip)}×`],

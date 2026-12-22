@@ -552,7 +552,7 @@
       const hand = interp(tel.hand, t), elbow = interp(tel.elbow, t), knee = interp(tel.knee, t), toss = interp(tel.toss, t), hip = interp(tel.hip, t);
       const f2 = (v) => (v == null ? '–' : v.toFixed(2)), f0 = (v) => (v == null ? '–' : Math.round(v));
       els.hudHand.innerHTML = `${f2(hand)}<i>× height</i>`;
-      els.hudElbow.innerHTML = elbow == null ? `n/a<i>wrong angle</i>` : `${f0(elbow)}<i>°</i>`;
+      els.hudElbow.innerHTML = elbow == null ? `n/a<i>hidden</i>` : `${f0(elbow)}<i>°</i>`;
       els.hudKnee.innerHTML = knee == null ? `n/a<i>leg hidden</i>` : `${f0(knee)}<i>°</i>`;
       els.readout.innerHTML = [
         ['Racket hand', GC.hand, `${f2(hand)}×`], ['Toss hand', GC.toss, `${f2(toss)}×`], ['Hips', '#8a94a3', `${f2(hip)}×`],
