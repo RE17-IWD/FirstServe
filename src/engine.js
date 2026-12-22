@@ -404,7 +404,9 @@
         // elevation about 57-88° in the studies), not level with the shoulder joint. With a 25° tilt
         // that puts the elbow 0.08-0.13 body heights below the shoulder, so asking for a level elbow
         // marked good poses down. A hanging arm is about -0.18.
-        score: Math.round(0.4 * ramp(m.trophyElbowHeight, -0.18, -0.11) + 0.25 * (100 - ramp(Math.abs(m.trophyElbowAngle - 95), 25, 65)) + 0.35 * ramp(m.shoulderTilt, 5, 22)),
+        // The elbow's bend is not scored: the racket arm is often still on its way up at the deepest
+        // knee bend, and on THETIS that part marked experts below beginners (AUC 0.28).
+        score: Math.round(0.5 * ramp(m.trophyElbowHeight, -0.18, -0.11) + 0.5 * ramp(m.shoulderTilt, 5, 22)),
         detail: `Elbow ${m.trophyElbowHeight >= -0.12 ? 'up' : 'hanging low'} · shoulders tilted ${Math.round(m.shoulderTilt)}°`,
         pro: 'Pros and trained kids: body tilted about 25° to 30°, elbow in line with the shoulders',
         tip: 'Tip your shoulders so the tossing side is higher. Keep your hitting elbow in line with them, so your shoulders and elbow make one long ramp.',
@@ -491,7 +493,7 @@
     }
     const scored = checks.filter((c) => c.score != null);
 
-    // Trophy and follow-through don't separate beginners from experts on THETIS (AUC 0.50 and 0.43,
+    // Trophy and follow-through don't separate beginners from experts on THETIS clearly (AUC 0.60 and 0.43,
     // docs/coaching-evidence.md), so they count half until side-on clips show they work.
     const WEIGHT = { trophy: 0.5, finish: 0.5 };
     const w = (c) => WEIGHT[c.key] || 1;

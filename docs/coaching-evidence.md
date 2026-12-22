@@ -17,7 +17,7 @@ Most sources were read through a web tool that extracts text. For the meta-analy
 | Toss arm | Yes | 160° straight, within 20° of vertical | Convention | Yes, AUC 0.73 |
 | Reach | Yes | 1.45× height, arm 140° | Strong | Yes, AUC 0.79 |
 | Leg drive | Yes, but late for kids | Hips rise 11% of height | Fair for adults, none for kids | Yes, AUC 0.68 |
-| Trophy pose | Yes, but the elbow rule was wrong | Shoulders tilted 22°, elbow in line | Fair | **No, AUC 0.50** |
+| Trophy pose | Yes, but the elbow rule was wrong | Shoulders tilted 22°, elbow in line | Fair | **Not clearly, AUC 0.60 [0.44, 0.75]** |
 | Follow-through | Yes | Hand at or below hips | Convention | **No, AUC 0.43** |
 
 AUC is the chance that a random expert player scores above a random beginner. 0.5 is a coin flip.
@@ -37,6 +37,7 @@ Mostly yes for trained kids, with one clear exception. These are trained or elit
 ## What was wrong, and what changed
 
 1. **The trophy check marked good poses down.** It wanted the hitting elbow level with the shoulder joint. In the studies the upper arm is roughly in line with the shoulders or a little under them (shoulder elevation about 57–88° [1]†), and the shoulders are tilted, so the elbow should sit *below* the shoulder joint. By geometry that is 0.08 to 0.13 body heights. A coach writing about the "trophy man" says the same: line the elbow up with the shoulder tilt [10]. The elbow range moved from −14…−1% to −18…−11% of height, and the tip now says "one long ramp".
+   The check also scored the elbow's bend, without showing it to the player. That part is gone: on THETIS it marked experts below beginners (AUC 0.28), because the racket arm is often still on its way up at the deepest knee bend. Measuring the arm later in the swing did not help.
 2. **The arm-at-contact target was too strict for young kids.** It moved from 120…150° to 110…140°. The tip no longer pushes a locked arm. The meta-analysis notes that a slightly bent elbow is mechanically useful [1].
 3. **The toss release cue was too high.** "Let go when your hand passes your head" is now "when your hand reaches your eyes". Three coaching sources say eye level or just above it [11, 12, 13].
 4. **The leg-drive target was an adult one.** It moved from 14% to 11% of height. This is our estimate, not a published value.
@@ -80,12 +81,12 @@ Same landmarks before and after (MediaPipe 0.10.32), 436 clips analysed both tim
 
 | | Before | After |
 |---|---|---|
-| Beginners, overall | 54.4 | 55.0 |
-| Experts, overall | 69.7 | 72.6 |
-| Gap (target 20) | 15.3 | 17.6 |
-| AUC per player [95% CI] | 0.83 [0.71, 0.92] | 0.82 [0.69, 0.91] |
+| Beginners, overall | 54.4 | 55.3 |
+| Experts, overall | 69.7 | 73.8 |
+| Gap (target 20) | 15.3 | 18.5 |
+| AUC per player [95% CI] | 0.83 [0.71, 0.92] | 0.82 [0.70, 0.92] |
 
-The gap grew, but the ability to rank players did not change. These edits make the advice more correct. They don't make the score more accurate. The new elbow range did not help the trophy check separate the groups (AUC 0.54 before, 0.50 after); it was changed because the old one contradicted the research. THETIS films from the front or a diagonal, where the trophy pose is hardest to read.
+The gap grew, but the ability to rank players did not change. These edits make the advice more correct. They don't make the score more accurate. The trophy check went from AUC 0.54 to 0.60, still within chance. The new elbow range was chosen because the old one contradicted the research, not because it separates the groups better. THETIS films from the front or a diagonal, where the trophy pose is hardest to read.
 
 ## Sources
 
