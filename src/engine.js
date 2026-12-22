@@ -84,14 +84,23 @@
         let crossed = false;
         if (prev) {
           let keep = 0, cross = 0;
-          // From behind or the net the two arms pass in front of each other in the picture, which
-          // looks like a swap in 2D. The 3D points keep them apart, so use those when we have them.
-          const in3D = !!(f.w && prev.w), d = in3D ? dist3 : dist, cur = in3D ? f.w : f.lm, was = in3D ? prev.w : prev.lm;
           for (const [a, b] of probe) {
-            keep += d(cur[a], was[a]) + d(cur[b], was[b]);
-            cross += d(cur[a], was[b]) + d(cur[b], was[a]);
+            keep += dist(f.lm[a], prev.lm[a]) + dist(f.lm[b], prev.lm[b]);
+            cross += dist(f.lm[a], prev.lm[b]) + dist(f.lm[b], prev.lm[a]);
           }
           crossed = cross < keep * 0.6;
+          // From behind or the net the two arms pass in front of each other in the picture, which
+          // looks like a small swap in 2D. If the 3D points say nothing jumped, it wasn't one. A real
+          // label swap makes the hands jump right across the body, so big jumps are always repaired.
+          const trunk = dist(mid(f.lm[L.lSh], f.lm[L.rSh]), mid(f.lm[L.lHip], f.lm[L.rHip]));
+          if (crossed && keep < 1.4 * trunk && f.w && prev.w) {
+            let keep3 = 0, cross3 = 0;
+            for (const [a, b] of probe) {
+              keep3 += dist3(f.w[a], prev.w[a]) + dist3(f.w[b], prev.w[b]);
+              cross3 += dist3(f.w[a], prev.w[b]) + dist3(f.w[b], prev.w[a]);
+            }
+            crossed = cross3 < keep3;
+          }
           if (crossed) flip(f, pairs);
         }
         state.push([f, crossed]);
@@ -432,7 +441,7 @@
     // ---- camera angle, read while the player is still side-on to the net
     const swingXs = frames.slice(phases[3].i, phases[5].i + 1).map((f) => f.lm[S.hWr].x);
     m.swingX = (Math.max(...swingXs) - Math.min(...swingXs)) / H;
-    const view = cameraView(repaired.frames, frames, phases[0].i, Math.max(phases[0].i + 5, trophy - idx(0.1)), hand, H, m.swingX);
+    const view = cameraView(rawFrames, frames, phases[0].i, Math.max(phases[0].i + 5, trophy - idx(0.1)), hand, H, m.swingX);
     m.endOn = view.endOn;
 
     // ---- checks (scores 0..100)
@@ -440,58 +449,79 @@
     const checks = [
       {
         key: 'knees', name: 'Knee bend', phase: 'trophy',
-        // Pros: front knee flexion 64.5 ± 9.7° at trophy (Jacquier-Bret & Gorce 2024) → ~115° inside angle
+        // Front knee flexion at trophy: all studies pooled 64.5 ± 9.7° (Jacquier-Bret & Gorce 2024),
+        // about 115° inside. Trained 9-10 year olds bend 55-61° (Fadier 2022, Touzard 2023), about
+        // 119-125° inside, so the 125° "great" end is right for kids too. The 165° end is the 15°
+        // of flexion Kovacs & Ellenbecker (2011) give as the minimum for useful leg drive.
         // When the knee points at the camera its 2D angle looks straight even in a deep bend,
         // so a big hip drop alone can earn most of the score.
         score: Math.round(Math.max(0.5 * ramp(m.hipDrop, 0.02, 0.07) + 0.5 * ramp(-m.kneeAngle, -165, -125), 0.9 * ramp(m.hipDrop, 0.03, 0.10))),
         detail: `Front knee ${Math.round(m.kneeAngle)}° · hips dropped ${pct(Math.max(0, m.hipDrop))}% of your height`,
-        pro: 'Pros: about 115° (180° is a straight leg)',
+        pro: 'Pros: about 115°. Trained 9 to 10 year olds: about 120° to 125° (180° is a straight leg)',
         tip: "Bend your knees as you toss, like you're getting ready to jump up and touch a basketball hoop.",
-        drill: 'Trophy freeze: toss, bend, and hold that pose for 3 seconds before you swing. Do 5 in a row.',
+        drill: 'Trophy freeze: no ball. Get into your trophy pose with bent knees and hold it for 2 seconds. Then push up and swing. Do 5.',
       },
       {
         key: 'toss', name: 'Toss arm', phase: 'trophy',
+        // No study we found gives an average for these two angles; this is standard coaching advice.
+        // What is supported: letting the toss arm drop early goes with arm lag and shoulder load
+        // (Kovacs & Ellenbecker 2011) and with more serves in the net (PMC12294548, 10 players).
         score: Math.round(0.5 * ramp(m.tossElbow, 125, 160) + 0.5 * ramp(-m.tossLean, -55, -20)),
         detail: `Arm ${Math.round(m.tossElbow)}° straight · ${Math.round(m.tossLean)}° from vertical`,
-        pro: 'Pros: arm nearly straight (160°+), pointing up at the ball',
+        pro: 'Coaches look for a nearly straight arm (160°+) pointing up at the ball',
         tip: view.endOn > END_ON || m.tossElbow >= 155
           ? 'Point your tossing arm straight up at the ball and keep it there until you swing, like a flagpole.'
-          : 'Lift the ball with a straight arm, like an elevator going straight up. Let go when your hand passes your head.',
-        drill: 'Bucket toss: put your racket on the court in front of your front foot. Toss 10 balls and try to land them on the strings.',
+          : 'Lift the ball with a straight arm, like an elevator going straight up. Let go when your hand reaches your eyes.',
+        drill: 'Toss target: lay your racket flat on the court, just in front of your front foot. Toss 10 balls and let them drop. How many land on it or right next to it?',
       },
       {
         key: 'trophy', name: 'Trophy pose', phase: 'trophy',
-        // Pros: trunk lateral inclination 25.0 ± 7.1° at trophy
-        score: Math.round(0.4 * ramp(m.trophyElbowHeight, -0.14, -0.01) + 0.25 * (100 - ramp(Math.abs(m.trophyElbowAngle - 95), 25, 65)) + 0.35 * ramp(m.shoulderTilt, 5, 22)),
-        detail: `Elbow ${m.trophyElbowHeight >= -0.02 ? 'at shoulder height' : 'below shoulder'} · shoulders tilted ${Math.round(m.shoulderTilt)}°`,
-        pro: 'Pros: elbow at shoulder height, shoulders tilted about 25°',
-        tip: 'Lift your hitting elbow up to shoulder height and tip your shoulders so the tossing side is higher, like holding up a trophy.',
-        drill: 'Mirror trophies: 10 slow shadow serves in front of a mirror or window, stopping at the trophy pose each time.',
+        // Trunk side lean at trophy 25.0 ± 7.1° pooled; trained kids 29-30°, non-experts about 10°
+        // (Jacquier-Bret & Gorce 2024). We use the shoulder line as a stand-in for it.
+        // Elbow: the upper arm sits in line with the TILTED shoulders or a little under them (shoulder
+        // elevation about 57-88° in the studies), not level with the shoulder joint. With a 25° tilt
+        // that puts the elbow 0.08-0.13 body heights below the shoulder, so asking for a level elbow
+        // marked good poses down. A hanging arm is about -0.18.
+        score: Math.round(0.4 * ramp(m.trophyElbowHeight, -0.18, -0.11) + 0.25 * (100 - ramp(Math.abs(m.trophyElbowAngle - 95), 25, 65)) + 0.35 * ramp(m.shoulderTilt, 5, 22)),
+        detail: `Elbow ${m.trophyElbowHeight >= -0.12 ? 'up' : 'hanging low'} · shoulders tilted ${Math.round(m.shoulderTilt)}°`,
+        pro: 'Pros and trained kids: body tilted about 25° to 30°, elbow in line with the shoulders',
+        tip: 'Tip your shoulders so the tossing side is higher. Keep your hitting elbow in line with them, so your shoulders and elbow make one long ramp.',
+        drill: 'Ramp check: do 10 slow shadow serves and stop at the trophy pose each time. Ask a friend: do my shoulders and elbow make one straight ramp?',
       },
       {
         key: 'reach', name: 'Reach at contact', phase: 'contact',
-        // Pros: elbow flexion 30.1 ± 15.9° at impact (→ ~150° inside angle); impact ≈ 1.5 × body height
-        score: Math.round(0.5 * ramp(m.impactHeight, 1.22, 1.45) + 0.5 * ramp(m.contactElbow, 120, 150)),
+        // Elbow flexion at impact: 30.1 ± 15.9° pooled, about 150° inside. Elite 10 year olds bend it
+        // more: 42-44° in three studies, about 137° inside, so "great" ends at 140°, not 150°.
+        // Ball contact height: elite 12-13 year olds 1.47-1.54 × height (Connolly 2019), same as adults.
+        // The estimate assumes an adult-size racket for the player's height; kids' rackets are
+        // relatively longer, so a child reads a little low. The 1.45 end leaves room for that.
+        score: Math.round(0.5 * ramp(m.impactHeight, 1.22, 1.45) + 0.5 * ramp(m.contactElbow, 110, 140)),
         detail: `Ball met at about ${m.impactHeight.toFixed(2)}× your height · arm ${Math.round(m.contactElbow)}°`,
-        pro: 'Pros: about 1.5× their height, arm about 150°',
-        tip: 'Hit the ball at the highest point you can reach, with your arm almost straight. Think: high-five the sky.',
-        drill: 'Fence reach: stand next to the fence, swing up and tap the highest spot you can. Mark it with tape and try to beat it.',
+        pro: 'Pros: about 1.5× their height, arm about 150°. Elite 10 year olds: arm about 137°',
+        tip: 'Hit the ball at the highest point you can reach, with a long arm. It does not have to be locked straight. Think: high-five the sky.',
+        drill: 'Fence reach: slowly reach up and touch the highest spot on the fence with your racket. Then step well back and do 10 shadow serves that reach that high.',
       },
       {
         key: 'legs', name: 'Leg drive', phase: 'contact',
-        score: ramp(m.legDrive, 0.03, 0.14),
+        // No study we found reports this number for kids. Advanced 18 year olds have their center of mass
+        // about 7% of height up at contact (Applied Sciences 2026, 16(22) 11199), on top of coming
+        // out of the bend. Leg drive develops late, after puberty (Whiteside 2013), so the target
+        // is a soft one and this check comes late in the coaching order.
+        score: ramp(m.legDrive, 0.03, 0.11),
         detail: `Hips rose ${pct(Math.max(0, m.legDrive))}% of your height from the bend to the hit`,
         pro: 'Pros: push up so hard both feet leave the court',
-        tip: 'Push up off the ground into the ball. It is fine if your feet leave the court.',
-        drill: 'Jump and reach: from the trophy pose, jump straight up and reach high with your hitting hand. 8 reps.',
+        tip: 'Push the ground away and go up to meet the ball. If your feet leave the court, land softly on your front foot.',
+        drill: 'Push and reach: from the trophy pose, push up, reach high with your hitting hand and land softly with bent knees. Do 5, rest, then 5 more.',
       },
       {
         key: 'finish', name: 'Follow-through', phase: 'finish',
+        // Coaching convention, with no published average. It did not separate beginners from experts
+        // on THETIS either, so it counts half in the overall score (WEIGHT below).
         score: ramp(m.finishDrop, -0.32, 0.02),
         detail: m.finishDrop >= 0 ? 'Racket hand finished below your hips' : `Racket hand stopped ${pct(-m.finishDrop)}% of your height above your hips`,
-        pro: 'Pros: racket finishes low, past the opposite hip',
-        tip: "Don't stop the racket after you hit. Let it swing all the way down past your opposite hip.",
-        drill: 'Swing to the pocket: 10 shadow serves where your racket finishes next to your opposite pocket.',
+        pro: 'Coaches look for a smooth swing that slows down low, across the body',
+        tip: "Don't stop the racket after you hit. Let it swing out toward the net first, then down across your body until it slows down by itself.",
+        drill: 'Swing to the pocket: 10 easy shadow serves. Swing up and out first, then let the racket float down to your opposite pocket.',
       },
     ].map((c) => ({ ...c, status: c.score >= 80 ? 'great' : c.score >= 55 ? 'good' : 'focus' }));
 
@@ -503,9 +533,9 @@
     const GAUGES = {
       knees: [G('Front knee angle', m.kneeAngle, 165, 125, '°', { pro: 115, lowerIsBetter: true }), G('Hip drop', 100 * m.hipDrop, 2, 7, '%')],
       toss: [G('Toss arm straightness', m.tossElbow, 125, 160, '°', { sideOnly: true }), G('Toss arm from vertical', m.tossLean, 55, 20, '°', { lowerIsBetter: true })],
-      trophy: [G('Shoulder tilt', m.shoulderTilt, 5, 22, '°', { pro: 25 }), G('Elbow height vs shoulder', 100 * m.trophyElbowHeight, -14, -1, '%', { signed: true, sideOnly: true })],
-      reach: [G('Contact height', m.impactHeight, 1.22, 1.45, '×', { pro: 1.5 }), G('Arm at contact', m.contactElbow, 120, 150, '°', { pro: 150, sideOnly: true })],
-      legs: [G('Hip rise', 100 * m.legDrive, 3, 14, '%')],
+      trophy: [G('Shoulder tilt', m.shoulderTilt, 5, 22, '°', { pro: 25 }), G('Elbow height vs shoulder', 100 * m.trophyElbowHeight, -18, -11, '%', { signed: true, sideOnly: true })],
+      reach: [G('Contact height', m.impactHeight, 1.22, 1.45, '×', { pro: 1.5 }), G('Arm at contact', m.contactElbow, 110, 140, '°', { pro: 150, sideOnly: true })],
+      legs: [G('Hip rise', 100 * m.legDrive, 3, 11, '%')],
       finish: [G('Hand below hips', 100 * m.finishDrop, -32, 2, '%')],
     };
     for (const c of checks) c.gauges = GAUGES[c.key] || [];
@@ -568,16 +598,22 @@
     }
     const scored = checks.filter((c) => c.score != null);
 
-    // A partly visible check counts half: the part that is left (say, how upright the toss arm is)
-    // is often the easy part, and at full weight a clip from behind would flatter the player.
-    const wt = (c) => (c.partial ? 0.5 : 1);
-    // With less than half of the evidence, no overall number: on THETIS such clips couldn't tell
-    // experts from beginners. The checks we could see still count and still give tips.
-    const evidence = scored.reduce((s, c) => s + wt(c), 0);
-    const overall = evidence >= 3 ? Math.round(scored.reduce((s, c) => s + wt(c) * c.score, 0) / evidence) : null;
+    // Trophy and follow-through don't separate beginners from experts on THETIS (AUC 0.50 and 0.43,
+    // docs/coaching-evidence.md), so they count half until side-on clips show they work.
+    const WEIGHT = { trophy: 0.5, finish: 0.5 };
+    // A partly visible check counts for half of its usual weight: the part that is left (say, how upright the
+    // toss arm is) is often the easy part, and at full weight a clip from behind would flatter the player.
+    const w = (c) => (WEIGHT[c.key] || 1) * (c.partial ? 0.5 : 1);
+    // `evidence` = how much of the full score's weight the camera caught, 0 to 1. At half or less
+    // there is no overall number: on THETIS such clips couldn't tell experts from beginners. The
+    // checks we could see still show, and still give tips.
+    const seenW = scored.reduce((s, c) => s + w(c), 0);
+    const evidence = seenW / checks.reduce((s, c) => s + (WEIGHT[c.key] || 1), 0);
+    const overall = evidence > 0.5 ? Math.round(scored.reduce((s, c) => s + w(c) * c.score, 0) / seenW) : null;
     const sorted = [...scored].sort((a, b) => a.score - b.score);
-    // Coaching order: fix fundamentals (toss, trophy) before power (legs, finish)
-    const PRIORITY = ['toss', 'trophy', 'knees', 'reach', 'legs', 'finish'];
+    // Coaching order: toss first, then the checks with the best evidence (knees, reach), then trophy,
+    // which we can't measure as reliably yet. Leg drive and finish come last.
+    const PRIORITY = ['toss', 'knees', 'reach', 'trophy', 'legs', 'finish'];
     const needWork = scored.filter((c) => c.status === 'focus').sort((a, b) => PRIORITY.indexOf(a.key) - PRIORITY.indexOf(b.key));
     const focusList = needWork.length ? needWork : sorted.filter((c) => c.status === 'good');
     const warnings = [];

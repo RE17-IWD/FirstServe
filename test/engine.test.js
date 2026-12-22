@@ -5,8 +5,9 @@ const assert = require('node:assert/strict');
 const FS = require('../src/engine.js');
 
 const KEYS = ['advanced', 'intermediate', 'beginner'];
-// Overall score bands for the synthetic samples. Current values: 98 / 63 / 24.
-const BANDS = { advanced: [90, 100], intermediate: [50, 75], beginner: [10, 35] };
+// Overall score bands for the synthetic samples. Current values: 100 / 76 / 31.
+// (98 / 63 / 24 before the December 2026 evidence review moved the targets; docs/coaching-evidence.md.)
+const BANDS = { advanced: [90, 100], intermediate: [62, 85], beginner: [15, 42] };
 
 // ---------------------------------------------------------------- helpers
 const run = (frames, opts) => FS.analyze(frames, opts);
@@ -74,12 +75,12 @@ test('knee, reach and leg-drive checks each rank the samples correctly', () => {
   }
 });
 
-test('advanced sample gets no "work on it" tips; beginner gets two, toss/trophy first', () => {
+test('advanced sample gets no "work on it" tips; beginner gets two, in coaching order', () => {
   assert.ok(clean.advanced.checks.every((c) => c.status !== 'focus'));
   const tips = clean.beginner.focus.map((c) => c.key);
   assert.equal(tips.length, 2);
-  // Coaching order is toss → trophy → knees → reach → legs → finish, among "focus" checks.
-  const order = ['toss', 'trophy', 'knees', 'reach', 'legs', 'finish'];
+  // Coaching order is toss → knees → reach → trophy → legs → finish, among "focus" checks.
+  const order = ['toss', 'knees', 'reach', 'trophy', 'legs', 'finish'];
   assert.ok(order.indexOf(tips[0]) < order.indexOf(tips[1]), `tips out of order: ${tips}`);
 });
 
@@ -163,7 +164,8 @@ for (const k of KEYS) {
     for (const w of [2, 4]) {
       const res = run(s.map((f, i) => (Math.abs(i - c) <= w ? { t: f.t, lm: null } : f)));
       assert.equal(res.hand, 'right', `±${w}`);
-      assertClose(res.overall, clean[k].overall, 8, `overall ±${w}`);
+      // Skipping reach takes one of the better checks out of the average, so this can move more than noise does.
+      assertClose(res.overall, clean[k].overall, 12, `overall ±${w}`);
     }
   });
 }
@@ -361,7 +363,7 @@ const shot = (k, o) => FS.analyze(S3.film(k, o));
 test('the same serve gets about the same score from every direction', () => {
   // The three serves stay in their own bands, so a player isn't rated a level up or down
   // because of where the phone stood.
-  for (const [k, lo, hi] of [['advanced', 88, 100], ['intermediate', 50, 76], ['beginner', 10, 42]]) {
+  for (const [k, lo, hi] of [['advanced', 88, 100], ['intermediate', 50, 80], ['beginner', 10, 42]]) {
     for (const az of ANGLES) {
       const r = shot(k, { az });
       assert.equal(r.ok, true, `${k} from ${az}: ${r.message}`);
@@ -451,4 +453,24 @@ test('too little in view: no overall score, but the visible checks still count',
   assert.equal(r.ok, true);
   assert.equal(r.overall, null);
   assert.ok(r.checks.some((x) => x.score != null));
+});
+
+// ---------------------------------------------------------------- coaching evidence (docs/coaching-evidence.md)
+test('trophy: an elbow in line with 25 degree tilted shoulders scores full marks, a hanging arm scores none', () => {
+  // The upper arm is 0.186 body heights long. In line with a 25° tilt it sits 0.079 below the shoulder joint.
+  const g = clean.advanced.checks.find((c) => c.key === 'trophy').gauges.find((x) => /Elbow height/.test(x.label));
+  const inLine = -100 * 0.186 * Math.sin((25 * Math.PI) / 180), hanging = -100 * 0.186;
+  assert.ok(inLine >= g.good, `in line ${inLine} vs great end ${g.good}`);
+  assert.ok(hanging <= g.bad, `hanging ${hanging} vs low end ${g.bad}`);
+});
+
+test('elite 10 year olds would rate "great" on arm at contact and front knee', () => {
+  const gauge = (key, re) => clean.advanced.checks.find((c) => c.key === key).gauges.find((x) => re.test(x.label));
+  const score = (g, v) => (100 * (v - g.bad)) / (g.good - g.bad);
+  assert.ok(score(gauge('reach', /Arm at contact/), 180 - 43) >= 80);   // 42-44° elbow flexion
+  assert.ok(score(gauge('knees', /Front knee/), 180 - 59) >= 80);       // 55-61° knee flexion
+});
+
+test('drills need only a racket, balls and a fence', () => {
+  for (const c of clean.beginner.checks) assert.doesNotMatch(c.drill, /mirror|window|tape|cone|bucket|towel/i, c.key);
 });
