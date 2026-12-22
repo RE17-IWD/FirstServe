@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0b1726">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23d9f24a'/%3E%3Cpath d='M5 9c6 3 6 11 0 14M27 9c-6 3-6 11 0 14' stroke='%23fff' stroke-width='2.4' fill='none'/%3E%3C/svg%3E">
 <!-- No third-party requests: no web fonts, CDNs or analytics. build.js fills in the script hashes. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-zjK8kAvMqip15k/HMegGYRYef79ELZAgRpAqQ4PYEtI=' 'sha256-1aWFCvVw79hKMqjxci4ZgIyhgmW71p6BzVit4n2JwSs=' 'sha256-vVf7oOZgw9w6KyJC2LWTNluQaBU/LjsAEQZDwKBDNKE=' 'sha256-uMGQ8bf/tacb6cYwniAEORFvKEQX7nrCFqCarkHZCko=' 'sha256-DzecsxIL5DHjhh9AZ5Hp9EZUm2EspWEml6PK1EtvYMs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-KEzCCzzNe0smSYsotKkBWWLjkISgtdJVu73xWa8sgk4=' 'sha256-1aWFCvVw79hKMqjxci4ZgIyhgmW71p6BzVit4n2JwSs=' 'sha256-vVf7oOZgw9w6KyJC2LWTNluQaBU/LjsAEQZDwKBDNKE=' 'sha256-uMGQ8bf/tacb6cYwniAEORFvKEQX7nrCFqCarkHZCko=' 'sha256-P8Pl+Z+N/fS7f84G8cL4kbF+vSygGLRsCajDT2B1cJU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <style>
 :root {
@@ -159,6 +159,7 @@ button { cursor: pointer; }
 .fix p { margin: 0 0 10px; color: var(--ink-2); }
 .drill { background: var(--paper); border-radius: 12px; padding: 10px 12px; font-size: 14px; color: var(--ink-2); }
 .drill b { color: var(--ink); }
+.safe { font-size: 13px; line-height: 1.45; color: var(--ink-2); }
 .fix .row { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 .fix .row .btn { padding: 8px 14px; font-size: 14px; }
 
@@ -307,7 +308,7 @@ footer a { color: inherit; }
 <main class="wrap">
   <section class="hero">
     <div>
-      <h1>See your serve the way a <em>coach</em> does.</h1>
+      <h1>See your serve. Fix <em>one thing</em> at a time.</h1>
       <p>Film one serve on any phone. First Serve draws your body on the video, finds each part of the serve, and gives you one thing to fix with a drill you can do with just a racket, balls and a fence.</p>
       <div class="chips">
         <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 4v5c0 4.5-3 8-7 9-4-1-7-4.5-7-9V7z"/></svg>Video never leaves your device</span>
@@ -398,7 +399,7 @@ footer a { color: inherit; }
       <div class="how">
         <div class="card tip"><div class="n">A</div><h4>Find the body</h4><p>Google's free MediaPipe pose model finds 33 body points in every frame of your clip, right on your phone.</p></div>
         <div class="card tip"><div class="n">B</div><h4>Find the serve</h4><p>The toss, trophy pose, racket drop, contact and finish are found from how your arms and hips move.</p></div>
-        <div class="card tip"><div class="n">C</div><h4>Score six checks</h4><p>Knee bend, toss arm, trophy pose, reach, leg drive and follow-through are compared with values measured on real players in research studies.</p></div>
+        <div class="card tip"><div class="n">C</div><h4>Score six checks</h4><p>Knee bend, trophy pose and reach are compared with values measured on trained players, kids included, in research studies. Toss arm, leg drive and follow-through use common coaching advice, because we found no studied targets for them.</p></div>
       </div>
     </div>
   </section>
@@ -792,58 +793,79 @@ footer a { color: inherit; }
     const checks = [
       {
         key: 'knees', name: 'Knee bend', phase: 'trophy',
-        // Pros: front knee flexion 64.5 ± 9.7° at trophy (Jacquier-Bret & Gorce 2024) → ~115° inside angle
+        // Front knee flexion at trophy: all studies pooled 64.5 ± 9.7° (Jacquier-Bret & Gorce 2024),
+        // about 115° inside. Trained 9-10 year olds bend 55-61° (Fadier 2022, Touzard 2023), about
+        // 119-125° inside, so the 125° "great" end is right for kids too. The 165° end is the 15°
+        // of flexion Kovacs & Ellenbecker (2011) give as the minimum for useful leg drive.
         // When the knee points at the camera its 2D angle looks straight even in a deep bend,
         // so a big hip drop alone can earn most of the score.
         score: Math.round(Math.max(0.5 * ramp(m.hipDrop, 0.02, 0.07) + 0.5 * ramp(-m.kneeAngle, -165, -125), 0.9 * ramp(m.hipDrop, 0.03, 0.10))),
         detail: `Front knee ${Math.round(m.kneeAngle)}° · hips dropped ${pct(Math.max(0, m.hipDrop))}% of your height`,
-        pro: 'Pros: about 115° (180° is a straight leg)',
+        pro: 'Pros: about 115°. Trained 9 to 10 year olds: about 120° to 125° (180° is a straight leg)',
         tip: "Bend your knees as you toss, like you're getting ready to jump up and touch a basketball hoop.",
-        drill: 'Trophy freeze: toss, bend, and hold that pose for 3 seconds before you swing. Do 5 in a row.',
+        drill: 'Trophy freeze: no ball. Get into your trophy pose with bent knees and hold it for 2 seconds. Then push up and swing. Do 5.',
       },
       {
         key: 'toss', name: 'Toss arm', phase: 'trophy',
+        // No study we found gives an average for these two angles; this is standard coaching advice.
+        // What is supported: letting the toss arm drop early goes with arm lag and shoulder load
+        // (Kovacs & Ellenbecker 2011) and with more serves in the net (PMC12294548, 10 players).
         score: Math.round(0.5 * ramp(m.tossElbow, 125, 160) + 0.5 * ramp(-m.tossLean, -55, -20)),
         detail: `Arm ${Math.round(m.tossElbow)}° straight · ${Math.round(m.tossLean)}° from vertical`,
-        pro: 'Pros: arm nearly straight (160°+), pointing up at the ball',
+        pro: 'Coaches look for a nearly straight arm (160°+) pointing up at the ball',
         tip: m.tossElbow >= 155
           ? 'Point your tossing arm straight up at the ball and keep it there until you swing, like a flagpole.'
-          : 'Lift the ball with a straight arm, like an elevator going straight up. Let go when your hand passes your head.',
-        drill: 'Bucket toss: put your racket on the court in front of your front foot. Toss 10 balls and try to land them on the strings.',
+          : 'Lift the ball with a straight arm, like an elevator going straight up. Let go when your hand reaches your eyes.',
+        drill: 'Toss target: lay your racket flat on the court, just in front of your front foot. Toss 10 balls and let them drop. How many land on it or right next to it?',
       },
       {
         key: 'trophy', name: 'Trophy pose', phase: 'trophy',
-        // Pros: trunk lateral inclination 25.0 ± 7.1° at trophy
-        score: Math.round(0.4 * ramp(m.trophyElbowHeight, -0.14, -0.01) + 0.25 * (100 - ramp(Math.abs(m.trophyElbowAngle - 95), 25, 65)) + 0.35 * ramp(m.shoulderTilt, 5, 22)),
-        detail: `Elbow ${m.trophyElbowHeight >= -0.02 ? 'at shoulder height' : 'below shoulder'} · shoulders tilted ${Math.round(m.shoulderTilt)}°`,
-        pro: 'Pros: elbow at shoulder height, shoulders tilted about 25°',
-        tip: 'Lift your hitting elbow up to shoulder height and tip your shoulders so the tossing side is higher, like holding up a trophy.',
-        drill: 'Mirror trophies: 10 slow shadow serves in front of a mirror or window, stopping at the trophy pose each time.',
+        // Trunk side lean at trophy 25.0 ± 7.1° pooled; trained kids 29-30°, non-experts about 10°
+        // (Jacquier-Bret & Gorce 2024). We use the shoulder line as a stand-in for it.
+        // Elbow: the upper arm sits in line with the TILTED shoulders or a little under them (shoulder
+        // elevation about 57-88° in the studies), not level with the shoulder joint. With a 25° tilt
+        // that puts the elbow 0.08-0.13 body heights below the shoulder, so asking for a level elbow
+        // marked good poses down. A hanging arm is about -0.18.
+        score: Math.round(0.4 * ramp(m.trophyElbowHeight, -0.18, -0.11) + 0.25 * (100 - ramp(Math.abs(m.trophyElbowAngle - 95), 25, 65)) + 0.35 * ramp(m.shoulderTilt, 5, 22)),
+        detail: `Elbow ${m.trophyElbowHeight >= -0.12 ? 'up' : 'hanging low'} · shoulders tilted ${Math.round(m.shoulderTilt)}°`,
+        pro: 'Pros and trained kids: body tilted about 25° to 30°, elbow in line with the shoulders',
+        tip: 'Tip your shoulders so the tossing side is higher. Keep your hitting elbow in line with them, so your shoulders and elbow make one long ramp.',
+        drill: 'Ramp check: do 10 slow shadow serves and stop at the trophy pose each time. Ask a friend: do my shoulders and elbow make one straight ramp?',
       },
       {
         key: 'reach', name: 'Reach at contact', phase: 'contact',
-        // Pros: elbow flexion 30.1 ± 15.9° at impact (→ ~150° inside angle); impact ≈ 1.5 × body height
-        score: Math.round(0.5 * ramp(m.impactHeight, 1.22, 1.45) + 0.5 * ramp(m.contactElbow, 120, 150)),
+        // Elbow flexion at impact: 30.1 ± 15.9° pooled, about 150° inside. Elite 10 year olds bend it
+        // more: 42-44° in three studies, about 137° inside, so "great" ends at 140°, not 150°.
+        // Ball contact height: elite 12-13 year olds 1.47-1.54 × height (Connolly 2019), same as adults.
+        // The estimate assumes an adult-size racket for the player's height; kids' rackets are
+        // relatively longer, so a child reads a little low. The 1.45 end leaves room for that.
+        score: Math.round(0.5 * ramp(m.impactHeight, 1.22, 1.45) + 0.5 * ramp(m.contactElbow, 110, 140)),
         detail: `Ball met at about ${m.impactHeight.toFixed(2)}× your height · arm ${Math.round(m.contactElbow)}°`,
-        pro: 'Pros: about 1.5× their height, arm about 150°',
-        tip: 'Hit the ball at the highest point you can reach, with your arm almost straight. Think: high-five the sky.',
-        drill: 'Fence reach: stand next to the fence, swing up and tap the highest spot you can. Mark it with tape and try to beat it.',
+        pro: 'Pros: about 1.5× their height, arm about 150°. Elite 10 year olds: arm about 137°',
+        tip: 'Hit the ball at the highest point you can reach, with a long arm. It does not have to be locked straight. Think: high-five the sky.',
+        drill: 'Fence reach: slowly reach up and touch the highest spot on the fence with your racket. Then step well back and do 10 shadow serves that reach that high.',
       },
       {
         key: 'legs', name: 'Leg drive', phase: 'contact',
-        score: ramp(m.legDrive, 0.03, 0.14),
+        // No study we found reports this number for kids. Advanced 18 year olds have their center of mass
+        // about 7% of height up at contact (Applied Sciences 2026, 16(22) 11199), on top of coming
+        // out of the bend. Leg drive develops late, after puberty (Whiteside 2013), so the target
+        // is a soft one and this check comes late in the coaching order.
+        score: ramp(m.legDrive, 0.03, 0.11),
         detail: `Hips rose ${pct(Math.max(0, m.legDrive))}% of your height from the bend to the hit`,
         pro: 'Pros: push up so hard both feet leave the court',
-        tip: 'Push up off the ground into the ball. It is fine if your feet leave the court.',
-        drill: 'Jump and reach: from the trophy pose, jump straight up and reach high with your hitting hand. 8 reps.',
+        tip: 'Push the ground away and go up to meet the ball. If your feet leave the court, land softly on your front foot.',
+        drill: 'Push and reach: from the trophy pose, push up, reach high with your hitting hand and land softly with bent knees. Do 5, rest, then 5 more.',
       },
       {
         key: 'finish', name: 'Follow-through', phase: 'finish',
+        // Coaching convention, with no published average. It did not separate beginners from experts
+        // on THETIS either, so it counts half in the overall score (WEIGHT below).
         score: ramp(m.finishDrop, -0.32, 0.02),
         detail: m.finishDrop >= 0 ? 'Racket hand finished below your hips' : `Racket hand stopped ${pct(-m.finishDrop)}% of your height above your hips`,
-        pro: 'Pros: racket finishes low, past the opposite hip',
-        tip: "Don't stop the racket after you hit. Let it swing all the way down past your opposite hip.",
-        drill: 'Swing to the pocket: 10 shadow serves where your racket finishes next to your opposite pocket.',
+        pro: 'Coaches look for a smooth swing that slows down low, across the body',
+        tip: "Don't stop the racket after you hit. Let it swing out toward the net first, then down across your body until it slows down by itself.",
+        drill: 'Swing to the pocket: 10 easy shadow serves. Swing up and out first, then let the racket float down to your opposite pocket.',
       },
     ].map((c) => ({ ...c, status: c.score >= 80 ? 'great' : c.score >= 55 ? 'good' : 'focus' }));
 
@@ -855,9 +877,9 @@ footer a { color: inherit; }
     const GAUGES = {
       knees: [G('Front knee angle', m.kneeAngle, 165, 125, '°', { pro: 115, lowerIsBetter: true }), G('Hip drop', 100 * m.hipDrop, 2, 7, '%')],
       toss: [G('Toss arm straightness', m.tossElbow, 125, 160, '°'), G('Toss arm from vertical', m.tossLean, 55, 20, '°', { lowerIsBetter: true })],
-      trophy: [G('Shoulder tilt', m.shoulderTilt, 5, 22, '°', { pro: 25 }), G('Elbow height vs shoulder', 100 * m.trophyElbowHeight, -14, -1, '%', { signed: true })],
-      reach: [G('Contact height', m.impactHeight, 1.22, 1.45, '×', { pro: 1.5 }), G('Arm at contact', m.contactElbow, 120, 150, '°', { pro: 150 })],
-      legs: [G('Hip rise', 100 * m.legDrive, 3, 14, '%')],
+      trophy: [G('Shoulder tilt', m.shoulderTilt, 5, 22, '°', { pro: 25 }), G('Elbow height vs shoulder', 100 * m.trophyElbowHeight, -18, -11, '%', { signed: true })],
+      reach: [G('Contact height', m.impactHeight, 1.22, 1.45, '×', { pro: 1.5 }), G('Arm at contact', m.contactElbow, 110, 140, '°', { pro: 150 })],
+      legs: [G('Hip rise', 100 * m.legDrive, 3, 11, '%')],
       finish: [G('Hand below hips', 100 * m.finishDrop, -32, 2, '%')],
     };
     for (const c of checks) c.gauges = GAUGES[c.key] || [];
@@ -891,10 +913,15 @@ footer a { color: inherit; }
     }
     const scored = checks.filter((c) => c.score != null);
 
-    const overall = Math.round(scored.reduce((s, c) => s + c.score, 0) / scored.length);
+    // Trophy and follow-through don't separate beginners from experts on THETIS (AUC 0.50 and 0.43,
+    // docs/coaching-evidence.md), so they count half until side-on clips show they work.
+    const WEIGHT = { trophy: 0.5, finish: 0.5 };
+    const w = (c) => WEIGHT[c.key] || 1;
+    const overall = Math.round(scored.reduce((s, c) => s + w(c) * c.score, 0) / scored.reduce((s, c) => s + w(c), 0));
     const sorted = [...scored].sort((a, b) => a.score - b.score);
-    // Coaching order: fix fundamentals (toss, trophy) before power (legs, finish)
-    const PRIORITY = ['toss', 'trophy', 'knees', 'reach', 'legs', 'finish'];
+    // Coaching order: toss first, then the checks with the best evidence (knees, reach), then trophy,
+    // which we can't measure as reliably yet. Leg drive and finish come last.
+    const PRIORITY = ['toss', 'knees', 'reach', 'trophy', 'legs', 'finish'];
     const needWork = scored.filter((c) => c.status === 'focus').sort((a, b) => PRIORITY.indexOf(a.key) - PRIORITY.indexOf(b.key));
     const focusList = needWork.length ? needWork : sorted.filter((c) => c.status === 'good');
     const warnings = [];
@@ -1828,7 +1855,7 @@ footer a { color: inherit; }
     html += `<div class="tabs" role="tablist" aria-label="Results view"><button role="tab" id="tabCoach" aria-selected="${state.tab === 'coach'}" aria-controls="tabPanel">Your fix</button><button role="tab" id="tabData" aria-selected="${state.tab === 'data'}" aria-controls="tabPanel">Full breakdown</button></div>`;
     html += `<div id="tabPanel" role="tabpanel" style="display:grid;gap:16px">${state.tab === 'data' ? breakdownHTML(res) : coachHTML(res)}</div>`;
     for (const w of res.warnings) html += `<div class="card note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg><div>${esc(w)}</div></div>`;
-    html += `<div class="card note info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><div>Guidance from a camera, not a coach. The pro numbers come from studies of adult players; they haven't been checked on kids yet.</div></div>`;
+    html += `<div class="card note info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><div>Guidance from a camera, not a coach. Targets come from motion-capture studies of trained players from age 9 to adult, plus common coaching advice. The app itself hasn't been tested on kids' videos yet.</div></div>`;
     els.side.innerHTML = html;
 
     els.side.querySelectorAll('[data-check]').forEach((b) => b.addEventListener('click', () => focusCheck(b.dataset.check)));
@@ -1842,6 +1869,8 @@ footer a { color: inherit; }
     hs && hs.addEventListener('change', () => { state.hand = hs.value; pause(); analyzeAndShow(); });
   }
 
+  // Shown under every drill. Sources in docs/coaching-evidence.md.
+  const SAFETY = 'Warm up first and make sure nobody is near your swing. If your shoulder, elbow, back or anything else hurts, stop and tell a grown-up.';
   // The kid view: one fix, one drill, one thing that's working, then the six checks.
   function coachHTML(res) {
     const top = res.focus[0], second = res.focus[1];
@@ -1851,6 +1880,7 @@ footer a { color: inherit; }
       html += `<div class="card fix${good ? ' good' : ''}"><div class="kicker">${good ? 'Next step' : 'Fix this first'} · ${esc(top.name)}</div>
         <h3>${esc(top.tip)}</h3>
         <div class="drill"><b>Drill:</b> ${esc(top.drill)}</div>
+        <div class="safe"><b>Stay safe:</b> ${esc(SAFETY)}</div>
         <div class="row"><button class="btn" data-show="${top.key}">Show me on the video</button>${second ? `<button class="btn ghost" data-next="${second.key}">Then: ${esc(second.name)}</button>` : ''}</div></div>`;
     }
     if (res.strength) html += `<div class="card note info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 6.5 7 .9-5.1 4.8 1.3 7-6.2-3.5-6.2 3.5 1.3-7L2 9.4l7-.9z"/></svg><div><b>What's working:</b> ${esc(res.strength.name)} (${res.strength.score}/100). ${esc(res.strength.detail)}.</div></div>`;
@@ -1900,10 +1930,10 @@ footer a { color: inherit; }
     return `<div class="gauge"><div class="gl"><span>${esc(gv.label)}</span><b>${fmt(gv.value)}${off ? (((gv.value > hi) !== rev) ? ' ›' : ' ‹') : ''}</b></div>
       <div class="gb${rev ? ' rev' : ''}"><span class="z z1" style="left:0;width:${a}%"></span><span class="z z2" style="left:${a}%;width:${b - a}%"></span><span class="z z3" style="left:${b}%;right:0"></span>
       ${gv.pro != null ? `<span class="pro" data-l="PRO ${fmt(gv.pro)}" style="left:${pos(gv.pro)}%"></span>` : ''}<span class="you" style="left:${pos(gv.value)}%"></span></div>
-      <div class="ends"><span>Starting out</span><span>${gv.pro != null ? '' : `Target ${fmt(gv.good)}+`}</span><span>Pro level</span></div></div>`;
+      <div class="ends"><span>Starting out</span><span>${gv.pro != null ? '' : `Target ${fmt(gv.good)}+`}</span><span>Strong serve</span></div></div>`;
   }
   function breakdownHTML(res) {
-    let html = `<div class="card radar-card"><div class="card-h"><h3>Serve shape</h3></div>${radarSVG(res)}<div class="radar-key"><span><i style="border-color:#0b1726"></i>You</span><span><i style="border-color:#10a36b;border-top-style:dashed"></i>Pro level (100)</span></div></div>`;
+    let html = `<div class="card radar-card"><div class="card-h"><h3>Serve shape</h3></div>${radarSVG(res)}<div class="radar-key"><span><i style="border-color:#0b1726"></i>You</span><span><i style="border-color:#10a36b;border-top-style:dashed"></i>Strong serve (100)</span></div></div>`;
     html += `<div class="card">` + res.checks.map((c) => `<section class="gcheck">
       <header><b>${esc(c.name)}</b><span class="lvl s-${c.status}">${STATUS_WORD[c.status]}</span><span class="grow"></span><span class="val s-${c.status}">${c.score == null ? 'n/a' : `${c.score}<small style="color:var(--muted);font-weight:600">/100</small>`}</span></header>
       ${c.gauges && c.gauges.length ? c.gauges.map(gaugeHTML).join('') : `<div class="skip">${esc(c.detail)}</div>`}

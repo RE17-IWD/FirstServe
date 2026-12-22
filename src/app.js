@@ -210,7 +210,7 @@
     html += `<div class="tabs" role="tablist" aria-label="Results view"><button role="tab" id="tabCoach" aria-selected="${state.tab === 'coach'}" aria-controls="tabPanel">Your fix</button><button role="tab" id="tabData" aria-selected="${state.tab === 'data'}" aria-controls="tabPanel">Full breakdown</button></div>`;
     html += `<div id="tabPanel" role="tabpanel" style="display:grid;gap:16px">${state.tab === 'data' ? breakdownHTML(res) : coachHTML(res)}</div>`;
     for (const w of res.warnings) html += `<div class="card note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg><div>${esc(w)}</div></div>`;
-    html += `<div class="card note info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><div>Guidance from a camera, not a coach. The pro numbers come from studies of adult players; they haven't been checked on kids yet.</div></div>`;
+    html += `<div class="card note info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><div>Guidance from a camera, not a coach. Targets come from motion-capture studies of trained players from age 9 to adult, plus common coaching advice. The app itself hasn't been tested on kids' videos yet.</div></div>`;
     els.side.innerHTML = html;
 
     els.side.querySelectorAll('[data-check]').forEach((b) => b.addEventListener('click', () => focusCheck(b.dataset.check)));
@@ -224,6 +224,8 @@
     hs && hs.addEventListener('change', () => { state.hand = hs.value; pause(); analyzeAndShow(); });
   }
 
+  // Shown under every drill. Sources in docs/coaching-evidence.md.
+  const SAFETY = 'Warm up first and make sure nobody is near your swing. If your shoulder, elbow, back or anything else hurts, stop and tell a grown-up.';
   // The kid view: one fix, one drill, one thing that's working, then the six checks.
   function coachHTML(res) {
     const top = res.focus[0], second = res.focus[1];
@@ -233,6 +235,7 @@
       html += `<div class="card fix${good ? ' good' : ''}"><div class="kicker">${good ? 'Next step' : 'Fix this first'} · ${esc(top.name)}</div>
         <h3>${esc(top.tip)}</h3>
         <div class="drill"><b>Drill:</b> ${esc(top.drill)}</div>
+        <div class="safe"><b>Stay safe:</b> ${esc(SAFETY)}</div>
         <div class="row"><button class="btn" data-show="${top.key}">Show me on the video</button>${second ? `<button class="btn ghost" data-next="${second.key}">Then: ${esc(second.name)}</button>` : ''}</div></div>`;
     }
     if (res.strength) html += `<div class="card note info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 6.5 7 .9-5.1 4.8 1.3 7-6.2-3.5-6.2 3.5 1.3-7L2 9.4l7-.9z"/></svg><div><b>What's working:</b> ${esc(res.strength.name)} (${res.strength.score}/100). ${esc(res.strength.detail)}.</div></div>`;
@@ -282,10 +285,10 @@
     return `<div class="gauge"><div class="gl"><span>${esc(gv.label)}</span><b>${fmt(gv.value)}${off ? (((gv.value > hi) !== rev) ? ' ›' : ' ‹') : ''}</b></div>
       <div class="gb${rev ? ' rev' : ''}"><span class="z z1" style="left:0;width:${a}%"></span><span class="z z2" style="left:${a}%;width:${b - a}%"></span><span class="z z3" style="left:${b}%;right:0"></span>
       ${gv.pro != null ? `<span class="pro" data-l="PRO ${fmt(gv.pro)}" style="left:${pos(gv.pro)}%"></span>` : ''}<span class="you" style="left:${pos(gv.value)}%"></span></div>
-      <div class="ends"><span>Starting out</span><span>${gv.pro != null ? '' : `Target ${fmt(gv.good)}+`}</span><span>Pro level</span></div></div>`;
+      <div class="ends"><span>Starting out</span><span>${gv.pro != null ? '' : `Target ${fmt(gv.good)}+`}</span><span>Strong serve</span></div></div>`;
   }
   function breakdownHTML(res) {
-    let html = `<div class="card radar-card"><div class="card-h"><h3>Serve shape</h3></div>${radarSVG(res)}<div class="radar-key"><span><i style="border-color:#0b1726"></i>You</span><span><i style="border-color:#10a36b;border-top-style:dashed"></i>Pro level (100)</span></div></div>`;
+    let html = `<div class="card radar-card"><div class="card-h"><h3>Serve shape</h3></div>${radarSVG(res)}<div class="radar-key"><span><i style="border-color:#0b1726"></i>You</span><span><i style="border-color:#10a36b;border-top-style:dashed"></i>Strong serve (100)</span></div></div>`;
     html += `<div class="card">` + res.checks.map((c) => `<section class="gcheck">
       <header><b>${esc(c.name)}</b><span class="lvl s-${c.status}">${STATUS_WORD[c.status]}</span><span class="grow"></span><span class="val s-${c.status}">${c.score == null ? 'n/a' : `${c.score}<small style="color:var(--muted);font-weight:600">/100</small>`}</span></header>
       ${c.gauges && c.gauges.length ? c.gauges.map(gaugeHTML).join('') : `<div class="skip">${esc(c.detail)}</div>`}

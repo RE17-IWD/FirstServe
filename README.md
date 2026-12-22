@@ -68,16 +68,16 @@ Running pose detection only needs mediapipe, numpy<2, opencv-python, protobuf, a
 
 ## The six checks
 
-| Check | What it measures | Pro value |
+| Check | What it measures | What strong players do |
 |---|---|---|
 | Knee bend | Front-knee angle and hip drop at the trophy | about 115° |
-| Toss arm | How straight and vertical the toss arm is | 160°+, pointing up |
-| Trophy pose | Elbow height and shoulder tilt | elbow at shoulder height, about 25° tilt |
-| Reach | Estimated ball-contact height and arm angle | about 1.5× body height, about 150° |
+| Toss arm | How straight and vertical the toss arm is | 160°+, pointing up (coaching advice, not a studied value) |
+| Trophy pose | Elbow height and shoulder tilt | elbow in line with the tilted shoulders, about 25° tilt |
+| Reach | Estimated ball-contact height and arm angle | about 1.5× body height, about 150° (elite 10 year olds about 137°) |
 | Leg drive | How far the hips rise from the bend to the hit | feet leave the court |
-| Follow-through | Where the racket hand finishes | below the hips |
+| Follow-through | Where the racket hand finishes | low, across the body (coaching advice) |
 
-The cutoffs come from the Jacquier-Bret & Gorce (2024) meta-analysis of serve kinematics. Every distance is divided by the player's height, so kids and adults are measured on the same scale.
+Knee, trophy and reach cutoffs come from motion-capture studies, including studies of trained 9 to 12 year olds. Toss arm, leg drive and follow-through rely on coaching advice or our own estimate. Trophy and follow-through count half in the overall score. [docs/coaching-evidence.md](docs/coaching-evidence.md) has the evidence for every cutoff, tip and drill. Every distance is divided by the player's height, so kids and adults are measured on the same scale.
 
 ## The analysis view
 
