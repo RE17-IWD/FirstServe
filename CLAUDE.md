@@ -24,7 +24,7 @@ The owner does the technical build himself, so explain your choices as you go.
 Build: `npm run build`. Test: `npm test` (Node built-in runner, no installs). Run: `npm run serve`, then open `localhost:8000/first-serve.html`. The model download fails over file://.
 
 ## How the analysis works
-- **Frame format:** `{ t, lm: [{x, y, v} × 33] }` using MediaPipe landmark indices. x is multiplied by width/height so angles aren't distorted.
+- **Frame format:** `{ t, lm: [{x, y, v} × 33], w: [{x, y, z} × 33] }` (`w` = MediaPipe's rough 3D points, optional, used to find the camera angle) using MediaPipe landmark indices. x is multiplied by width/height so angles aren't distorted.
 - **Pose model:** `@mediapipe/tasks-vision@0.10.32`, self-hosted (no CDN), `pose_landmarker_full`, VIDEO mode. Frames are sampled at 30 fps by seeking.
 - **Preprocessing:** missing frames are filled by interpolation, then smoothed with a 5-frame moving average. Body scale H = (ankles − nose) × 1.07, and all distances are divided by H.
 - **Handedness:** the hitting wrist peaks after the toss wrist. The user can override it.
@@ -37,12 +37,12 @@ Build: `npm run build`. Test: `npm test` (Node built-in runner, no installs). Ru
 - **Checks** (0–100, linear ramps). Cutoffs come from the Jacquier-Bret & Gorce 2024 meta-analysis:
   - Knee bend: front knee inside angle 165° → 125° (pros ~115°), plus hip drop.
   - Toss arm: straight arm (125° → 160°), close to vertical.
-  - Trophy pose: elbow at shoulder height; shoulder tilt 5° → 22° (pros ~25°).
-  - Reach: estimated ball contact height 1.22 → 1.45 × H (pros ~1.5×); elbow 120° → 150°.
-  - Leg drive: hip rise 3% → 14% of H.
+  - Trophy pose: elbow in line with the tilted shoulders (−18% → −11% of H below the shoulder); shoulder tilt 5° → 22° (pros ~25°).
+  - Reach: estimated ball contact height 1.22 → 1.45 × H (pros ~1.5×); elbow 110° → 140° (elite 10 year olds average about 137°).
+  - Leg drive: hip rise 3% → 11% of H (our estimate for kids).
   - Follow-through: racket hand finishes at or below the hips.
-- **Feedback:** up to two fixes, ordered toss → trophy → knees → reach → legs → finish.
-- **Samples** (synthetic, posed from published kinematics): advanced 98, intermediate 63, beginner 24.
+- **Feedback:** up to two fixes, ordered toss → knees → reach → trophy → legs → finish. Trophy and finish count half in the overall score. Evidence for every cutoff, tip and drill: `docs/coaching-evidence.md`. Update it when you change one.
+- **Samples** (synthetic, posed from published kinematics): advanced 100, intermediate 75, beginner 29.
 
 ## Your tasks, in order
 1. **Set up the repo.**
@@ -59,7 +59,7 @@ Build: `npm run build`. Test: `npm test` (Node built-in runner, no installs). Ru
    - Report per-check distributions. The THETIS camera is mostly front-on, not side-on, so note which checks break because of camera angle.
 4. **Calibrate and test robustness.**
    - Tune the cutoffs on the data. Keep pro values as the "great" end.
-   - Add a camera-angle check that warns the user when the clip isn't side-on.
+   - Camera angle: done. Any side works; checks that can't be seen from behind or the net are skipped (docs/camera-angles.md).
    - Scores should move less than 10 points across 30 vs. 60 fps and different camera distances.
 5. **Host it.** Deploy to GitHub Pages. Confirm in-browser MediaPipe works end to end on desktop Chrome, iPhone Safari and an Android phone.
 6. **Then the product features:**
@@ -69,6 +69,6 @@ Build: `npm run build`. Test: `npm test` (Node built-in runner, no installs). Ru
    - Two optional reference datasets: Bath serve mocap (CC BY 4.0, researchdata.bath.ac.uk/1454) and the 2024 Taipei tennis pose dataset (500 serve images with COCO keypoints).
 
 ## Known limits
-- 2D can't measure shoulder rotation or true 3D elbow angles. Knee bend is underestimated if the knees point at the camera, which is why hip drop is weighted in.
+- 2D can't measure shoulder rotation or true 3D elbow angles. Knee angle is therefore averaged with how much the hip-to-ankle distance shortens, and hip drop is weighted in. See docs/camera-angles.md.
 - The handedness heuristic and the trophy fallback haven't been tested on real clips.
 - Sample serves are synthetic. Replace them with consented real clips when available.

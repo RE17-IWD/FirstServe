@@ -196,6 +196,7 @@
   const PHASE_OF = { knees: 'trophy', toss: 'trophy', trophy: 'trophy', reach: 'contact', legs: 'contact', finish: 'finish' };
 
   function ring(score) {
+    if (score == null) return `<div class="ring"><svg viewBox="0 0 112 112"><circle cx="56" cy="56" r="46" fill="none" stroke="#e9edf2" stroke-width="11"/></svg><div class="num"><div><b>–</b><small>no score</small></div></div></div>`;
     const r = 46, c = 2 * Math.PI * r, k = Math.max(0, Math.min(100, score)) / 100;
     const col = score >= 80 ? COLOR.great : score >= 55 ? COLOR.good : COLOR.focus;
     return `<div class="ring"><svg viewBox="0 0 112 112"><circle cx="56" cy="56" r="${r}" fill="none" stroke="#e9edf2" stroke-width="11"/><circle cx="56" cy="56" r="${r}" fill="none" stroke="${col}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${(c * k).toFixed(1)} ${c.toFixed(1)}"/></svg><div class="num"><div><b>${score}</b><small>out of 100</small></div></div></div>`;
@@ -203,14 +204,15 @@
 
   function renderSide() {
     const res = state.res;
-    const [lvl, blurb] = LEVEL(res.overall);
+    // No overall number when the camera caught less than half of what the score needs.
+    const [lvl, blurb] = res.overall == null ? ['Not enough in view to score', 'We could only see part of this serve. The checks we could see are below.'] : LEVEL(res.overall);
     const scored = res.checks.filter((c) => c.score != null), goodN = scored.filter((c) => c.status !== 'focus').length;
     const handSel = `<select id="handSel" aria-label="Racket hand"><option value="auto"${state.hand === 'auto' ? ' selected' : ''}>${res.hand === 'left' ? 'Left' : 'Right'}-handed (auto)</option><option value="right"${state.hand === 'right' ? ' selected' : ''}>Right-handed</option><option value="left"${state.hand === 'left' ? ' selected' : ''}>Left-handed</option></select>`;
     let html = `<div class="card score-card">${ring(res.overall)}<div><h2>${lvl}</h2><p>${blurb}</p><div class="summary-line">${goodN} of ${scored.length} checks look good${scored.length < 6 ? ` · ${6 - scored.length} skipped` : ''}</div><div class="meta"><span>${handSel}</span>${res.view && res.view.label ? `<span>${esc(res.view.label)}</span>` : ''}</div></div></div>`;
     html += `<div class="tabs" role="tablist" aria-label="Results view"><button role="tab" id="tabCoach" aria-selected="${state.tab === 'coach'}" aria-controls="tabPanel">Your fix</button><button role="tab" id="tabData" aria-selected="${state.tab === 'data'}" aria-controls="tabPanel">Full breakdown</button></div>`;
     html += `<div id="tabPanel" role="tabpanel" style="display:grid;gap:16px">${state.tab === 'data' ? breakdownHTML(res) : coachHTML(res)}</div>`;
     for (const w of res.warnings) html += `<div class="card note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg><div>${esc(w)}</div></div>`;
-    html += `<div class="card note info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><div>Guidance from a camera, not a coach. The pro numbers come from studies of adult players; they haven't been checked on kids yet.</div></div>`;
+    html += `<div class="card note info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><div>Guidance from a camera, not a coach. Targets come from motion-capture studies of trained players from age 9 to adult, plus common coaching advice. The app itself hasn't been tested on kids' videos yet.</div></div>`;
     els.side.innerHTML = html;
 
     els.side.querySelectorAll('[data-check]').forEach((b) => b.addEventListener('click', () => focusCheck(b.dataset.check)));
@@ -224,6 +226,8 @@
     hs && hs.addEventListener('change', () => { state.hand = hs.value; pause(); analyzeAndShow(); });
   }
 
+  // Shown under every drill. Sources in docs/coaching-evidence.md.
+  const SAFETY = 'Warm up first and make sure nobody is near your swing. If your shoulder, elbow, back or anything else hurts, stop and tell a grown-up.';
   // The kid view: one fix, one drill, one thing that's working, then the six checks.
   function coachHTML(res) {
     const top = res.focus[0], second = res.focus[1];
@@ -233,6 +237,7 @@
       html += `<div class="card fix${good ? ' good' : ''}"><div class="kicker">${good ? 'Next step' : 'Fix this first'} · ${esc(top.name)}</div>
         <h3>${esc(top.tip)}</h3>
         <div class="drill"><b>Drill:</b> ${esc(top.drill)}</div>
+        <div class="safe"><b>Stay safe:</b> ${esc(SAFETY)}</div>
         <div class="row"><button class="btn" data-show="${top.key}">Show me on the video</button>${second ? `<button class="btn ghost" data-next="${second.key}">Then: ${esc(second.name)}</button>` : ''}</div></div>`;
     }
     if (res.strength) html += `<div class="card note info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 6.5 7 .9-5.1 4.8 1.3 7-6.2-3.5-6.2 3.5 1.3-7L2 9.4l7-.9z"/></svg><div><b>What's working:</b> ${esc(res.strength.name)} (${res.strength.score}/100). ${esc(res.strength.detail)}.</div></div>`;
@@ -240,7 +245,7 @@
       <button class="check" data-check="${c.key}">
         <span class="name">${esc(c.name)}</span><span class="val s-${c.status}">${c.score == null ? 'n/a' : c.score}</span>
         <span class="bar"><span class="bg-${c.status}" style="width:${c.score == null ? 0 : Math.max(3, c.score)}%"></span></span>
-        <span class="detail">${esc(c.detail)}</span>
+        <span class="detail">${esc(c.detail)}${c.partial ? ' · part of this check was hidden, so it counts half' : ''}</span>
         <span class="pro">${esc(c.pro)}</span>
       </button>`).join('') + `</div>`;
     return html;
@@ -282,10 +287,10 @@
     return `<div class="gauge"><div class="gl"><span>${esc(gv.label)}</span><b>${fmt(gv.value)}${off ? (((gv.value > hi) !== rev) ? ' ›' : ' ‹') : ''}</b></div>
       <div class="gb${rev ? ' rev' : ''}"><span class="z z1" style="left:0;width:${a}%"></span><span class="z z2" style="left:${a}%;width:${b - a}%"></span><span class="z z3" style="left:${b}%;right:0"></span>
       ${gv.pro != null ? `<span class="pro" data-l="PRO ${fmt(gv.pro)}" style="left:${pos(gv.pro)}%"></span>` : ''}<span class="you" style="left:${pos(gv.value)}%"></span></div>
-      <div class="ends"><span>Starting out</span><span>${gv.pro != null ? '' : `Target ${fmt(gv.good)}+`}</span><span>Pro level</span></div></div>`;
+      <div class="ends"><span>Starting out</span><span>${gv.pro != null ? '' : `Target ${fmt(gv.good)}+`}</span><span>Strong serve</span></div></div>`;
   }
   function breakdownHTML(res) {
-    let html = `<div class="card radar-card"><div class="card-h"><h3>Serve shape</h3></div>${radarSVG(res)}<div class="radar-key"><span><i style="border-color:#0b1726"></i>You</span><span><i style="border-color:#10a36b;border-top-style:dashed"></i>Pro level (100)</span></div></div>`;
+    let html = `<div class="card radar-card"><div class="card-h"><h3>Serve shape</h3></div>${radarSVG(res)}<div class="radar-key"><span><i style="border-color:#0b1726"></i>You</span><span><i style="border-color:#10a36b;border-top-style:dashed"></i>Strong serve (100)</span></div></div>`;
     html += `<div class="card">` + res.checks.map((c) => `<section class="gcheck">
       <header><b>${esc(c.name)}</b><span class="lvl s-${c.status}">${STATUS_WORD[c.status]}</span><span class="grow"></span><span class="val s-${c.status}">${c.score == null ? 'n/a' : `${c.score}<small style="color:var(--muted);font-weight:600">/100</small>`}</span></header>
       ${c.gauges && c.gauges.length ? c.gauges.map(gaugeHTML).join('') : `<div class="skip">${esc(c.detail)}</div>`}
@@ -351,8 +356,8 @@
     const res = state.res, v = els.video;
     const m = res.metrics, ck = Object.fromEntries(res.checks.map((c) => [c.key, c]));
     const cap = {
-      toss: `${Math.round(m.tossElbow)}°`,
-      trophy: ck.knees.score != null ? `Knee ${Math.round(m.kneeAngle)}°` : `Tilt ${Math.round(m.shoulderTilt)}°`,
+      toss: ck.toss.partial || ck.toss.score == null ? '' : `${Math.round(m.tossElbow)}°`,
+      trophy: ck.knees.score != null && !res.kneeHidden ? `Knee ${Math.round(m.kneeAngle)}°` : ck.trophy.score != null ? `Tilt ${Math.round(m.shoulderTilt)}°` : '',
       contact: ck.reach.score != null ? `${m.impactHeight.toFixed(2)}×` : '',
       finish: ck.finish.score != null ? (m.finishDrop >= 0 ? 'Low' : 'High') : '',
     };
@@ -430,6 +435,7 @@
     const maxH = Math.max(1.8, ...tel.hand, ...tel.toss) + 0.05;
     top.lo = 0.3; top.hi = maxH;
     const angs = tel.elbow.concat(tel.knee).filter((v) => v != null);
+    if (!angs.length) angs.push(90);
     bot.lo = Math.min(60, Math.floor((Math.min(...angs) - 8) / 10) * 10); bot.hi = 188;
     Object.assign(graph, { layer, w, h, x0, x1, top, bot, dpr });
     const X = (t) => x0 + ((t - tel.t0) / (tel.t1 - tel.t0)) * (x1 - x0);
@@ -546,11 +552,11 @@
       const hand = interp(tel.hand, t), elbow = interp(tel.elbow, t), knee = interp(tel.knee, t), toss = interp(tel.toss, t), hip = interp(tel.hip, t);
       const f2 = (v) => (v == null ? '–' : v.toFixed(2)), f0 = (v) => (v == null ? '–' : Math.round(v));
       els.hudHand.innerHTML = `${f2(hand)}<i>× height</i>`;
-      els.hudElbow.innerHTML = `${f0(elbow)}<i>°</i>`;
-      els.hudKnee.innerHTML = knee == null ? `n/a<i>feet hidden</i>` : `${f0(knee)}<i>°</i>`;
+      els.hudElbow.innerHTML = elbow == null ? `n/a<i>hidden</i>` : `${f0(elbow)}<i>°</i>`;
+      els.hudKnee.innerHTML = knee == null ? `n/a<i>leg hidden</i>` : `${f0(knee)}<i>°</i>`;
       els.readout.innerHTML = [
         ['Racket hand', GC.hand, `${f2(hand)}×`], ['Toss hand', GC.toss, `${f2(toss)}×`], ['Hips', '#8a94a3', `${f2(hip)}×`],
-        ['Front knee', GC.knee, knee == null ? 'n/a' : `${f0(knee)}°`], ['Racket elbow', '#9bb000', `${f0(elbow)}°`],
+        ['Front knee', GC.knee, knee == null ? 'n/a' : `${f0(knee)}°`], ['Racket elbow', '#9bb000', elbow == null ? 'n/a' : `${f0(elbow)}°`],
       ].map(([n, c, v]) => `<span><i style="background:${c}"></i>${n} <b>${v}</b></span>`).join('');
       drawGraph(t);
     }

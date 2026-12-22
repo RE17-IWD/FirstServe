@@ -49,7 +49,8 @@
   });
 
   // Samples the video on a fixed 30 fps grid by seeking, and runs the pose model on each frame.
-  // Returns { aspect, duration, frames: [{ t, lm: [{x, y, v}] | null }] } with x scaled by width/height.
+  // Returns { aspect, duration, frames: [{ t, lm: [{x, y, v}] | null, w: [{x, y, z}] }] } with x scaled
+  // by width/height. w is MediaPipe's 3D guess in metres; the engine reads the camera angle from it.
   // isCancelled (optional): checked before every frame; when it returns true we stop early.
   async function extractFrames(video, lmk, onProgress, isCancelled) {
     const aspect = video.videoWidth / video.videoHeight, dur = Math.min(video.duration, MAX_SECONDS);
@@ -59,8 +60,9 @@
       await seekVideo(video, t);
       if (isCancelled && isCancelled()) break;
       const r = lmk.detectForVideo(video, Math.round(t * 1000) + 1);
-      const p = r.landmarks && r.landmarks[0];
-      frames.push({ t, lm: p ? p.map((q) => ({ x: q.x * aspect, y: q.y, v: q.visibility ?? 1 })) : null });
+      const p = r.landmarks && r.landmarks[0], w = p && r.worldLandmarks && r.worldLandmarks[0];
+      frames.push({ t, lm: p ? p.map((q) => ({ x: q.x * aspect, y: q.y, v: q.visibility ?? 1 })) : null,
+        ...(w ? { w: w.map((q) => ({ x: q.x, y: q.y, z: q.z })) } : {}) });
       if (onProgress && frames.length % 5 === 0) onProgress(frames.length, Math.ceil(dur * SAMPLE_FPS), t / dur);
     }
     return { aspect, duration: dur, frames };
