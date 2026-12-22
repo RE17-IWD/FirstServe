@@ -51,6 +51,11 @@
     return (Math.acos(Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / d))) * 180) / Math.PI;
   }
 
+  // Same knee angle the score uses (engine.js kneeAngle), so the picture and the results agree.
+  const engine = () => (typeof module !== 'undefined' && module.exports ? require('./engine.js') : root.FirstServe);
+  const kneeAt = (lm, sj, res) => (res.metrics && res.metrics.legFull ? engine().kneeAngle(lm[sj.fHip], lm[sj.fKn], lm[sj.fAn], res.metrics.legFull) : undefined);
+  const endOn = (res) => !!(res.view && res.view.endOn > engine().END_ON);
+
   function sideJoints(hand) {
     return hand === 'left'
       ? { hit: 'lArm', toss: 'rArm', front: 'rLeg', hSh: 11, hEl: 13, hWr: 15, fHip: 24, fKn: 26, fAn: 28 }
@@ -137,9 +142,9 @@
 
     // ---- live angles at the front knee and the racket elbow
     if (opt.angles !== false) {
-      const arc = (a, b, c, color, label) => {
+      const arc = (a, b, c, color, label, value) => {
         const pa = lm[a], pb = lm[b], pc = lm[c];
-        const ang = angleAt(pa, pb, pc);
+        const ang = value ?? angleAt(pa, pb, pc);
         const r = unit * 11;
         const a1 = Math.atan2(Y(pa) - Y(pb), X(pa) - X(pb)), a2 = Math.atan2(Y(pc) - Y(pb), X(pc) - X(pb));
         let d = a2 - a1; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
@@ -152,15 +157,17 @@
         pill(ctx, lx, ly, `${label} ${Math.round(ang)}°`, color, unit);
       };
       const kneeCheck = res.checks && res.checks.find((c) => c.key === 'knees');
-      if (!kneeCheck || kneeCheck.score != null) arc(sj.fHip, sj.fKn, sj.fAn, C.leg, 'Knee');
-      arc(sj.hSh, sj.hEl, sj.hWr, C.hit, 'Elbow');
+      if (!res.kneeHidden && (!kneeCheck || kneeCheck.score != null)) arc(sj.fHip, sj.fKn, sj.fAn, C.leg, 'Knee', kneeAt(lm, sj, res));
+      // From behind or the net a bent arm looks straight, so the number would be wrong.
+      if (!endOn(res)) arc(sj.hSh, sj.hEl, sj.hWr, C.hit, 'Elbow');
     }
 
     // ---- coach's markings around the key moments (part of the Angles layer)
     if (opt.angles !== false && res.metrics) {
       const fade = (c, before, after) => { const d = t - c; return d < -before || d > after ? 0 : d < 0 ? 1 + d / before : 1 - Math.max(0, d - after * 0.6) / (after * 0.4); };
       // Trophy: the shoulder line against level, and the toss arm against straight up.
-      const kTr = fade(ph.trophy, 0.18, 0.32);
+      const trophyCheck = res.checks && res.checks.find((c) => c.key === 'trophy');
+      const kTr = !trophyCheck || trophyCheck.score != null ? fade(ph.trophy, 0.18, 0.32) : 0;
       if (kTr > 0) {
         const q = poseAt(res.frames, ph.trophy);
         const tSh = q[sj.hSh === 12 ? 11 : 12], hSh = q[sj.hSh];
@@ -181,7 +188,7 @@
       const kC = reach && reach.score != null ? fade(ph.contact, 0.06, 0.55) : 0;
       if (kC > 0) {
         const cl = poseAt(res.frames, ph.contact);
-        const e = cl[sj.hEl], w = cl[sj.hWr], len = Math.hypot(w.x - e.x, w.y - e.y) || 1e-6;
+        const e = cl[sj.hEl], w = cl[sj.hWr], len = Math.max(Math.hypot(w.x - e.x, w.y - e.y), 0.146 * res.H); // same rule as impactHeight in engine.js
         const ball = { x: w.x + ((w.x - e.x) / len) * 0.29 * res.H, y: w.y + ((w.y - e.y) / len) * 0.29 * res.H };
         const gy = res.groundY, proY = gy - 1.5 * res.H, half = 0.32 * res.H;
         ctx.globalAlpha = alpha * kC;
@@ -207,7 +214,7 @@
     const dc = t - ph.contact;
     if (dc > -0.06 && dc < 0.45) {
       const cl = poseAt(res.frames, ph.contact);
-      const e = cl[sj.hEl], w = cl[sj.hWr], len = Math.hypot(w.x - e.x, w.y - e.y) || 1e-6;
+      const e = cl[sj.hEl], w = cl[sj.hWr], len = Math.max(Math.hypot(w.x - e.x, w.y - e.y), 0.146 * res.H); // same rule as impactHeight in engine.js
       const k = 0.29 * res.H;
       const ball = { x: w.x + ((w.x - e.x) / len) * k, y: w.y + ((w.y - e.y) / len) * k };
       const life = Math.max(0, Math.min(1, (dc + 0.06) / 0.5));

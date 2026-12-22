@@ -196,6 +196,7 @@
   const PHASE_OF = { knees: 'trophy', toss: 'trophy', trophy: 'trophy', reach: 'contact', legs: 'contact', finish: 'finish' };
 
   function ring(score) {
+    if (score == null) return `<div class="ring"><svg viewBox="0 0 112 112"><circle cx="56" cy="56" r="46" fill="none" stroke="#e9edf2" stroke-width="11"/></svg><div class="num"><div><b>–</b><small>no score</small></div></div></div>`;
     const r = 46, c = 2 * Math.PI * r, k = Math.max(0, Math.min(100, score)) / 100;
     const col = score >= 80 ? COLOR.great : score >= 55 ? COLOR.good : COLOR.focus;
     return `<div class="ring"><svg viewBox="0 0 112 112"><circle cx="56" cy="56" r="${r}" fill="none" stroke="#e9edf2" stroke-width="11"/><circle cx="56" cy="56" r="${r}" fill="none" stroke="${col}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${(c * k).toFixed(1)} ${c.toFixed(1)}"/></svg><div class="num"><div><b>${score}</b><small>out of 100</small></div></div></div>`;
@@ -203,7 +204,8 @@
 
   function renderSide() {
     const res = state.res;
-    const [lvl, blurb] = LEVEL(res.overall);
+    // No overall number when the camera caught less than half of what the score needs.
+    const [lvl, blurb] = res.overall == null ? ['Not enough in view to score', 'We could only see part of this serve. The checks we could see are below.'] : LEVEL(res.overall);
     const scored = res.checks.filter((c) => c.score != null), goodN = scored.filter((c) => c.status !== 'focus').length;
     const handSel = `<select id="handSel" aria-label="Racket hand"><option value="auto"${state.hand === 'auto' ? ' selected' : ''}>${res.hand === 'left' ? 'Left' : 'Right'}-handed (auto)</option><option value="right"${state.hand === 'right' ? ' selected' : ''}>Right-handed</option><option value="left"${state.hand === 'left' ? ' selected' : ''}>Left-handed</option></select>`;
     let html = `<div class="card score-card">${ring(res.overall)}<div><h2>${lvl}</h2><p>${blurb}</p><div class="summary-line">${goodN} of ${scored.length} checks look good${scored.length < 6 ? ` · ${6 - scored.length} skipped` : ''}</div><div class="meta"><span>${handSel}</span>${res.view && res.view.label ? `<span>${esc(res.view.label)}</span>` : ''}</div></div></div>`;
@@ -240,7 +242,7 @@
       <button class="check" data-check="${c.key}">
         <span class="name">${esc(c.name)}</span><span class="val s-${c.status}">${c.score == null ? 'n/a' : c.score}</span>
         <span class="bar"><span class="bg-${c.status}" style="width:${c.score == null ? 0 : Math.max(3, c.score)}%"></span></span>
-        <span class="detail">${esc(c.detail)}</span>
+        <span class="detail">${esc(c.detail)}${c.partial ? ' · part of this check was hidden, so it counts half' : ''}</span>
         <span class="pro">${esc(c.pro)}</span>
       </button>`).join('') + `</div>`;
     return html;
@@ -351,8 +353,8 @@
     const res = state.res, v = els.video;
     const m = res.metrics, ck = Object.fromEntries(res.checks.map((c) => [c.key, c]));
     const cap = {
-      toss: `${Math.round(m.tossElbow)}°`,
-      trophy: ck.knees.score != null ? `Knee ${Math.round(m.kneeAngle)}°` : `Tilt ${Math.round(m.shoulderTilt)}°`,
+      toss: ck.toss.partial || ck.toss.score == null ? '' : `${Math.round(m.tossElbow)}°`,
+      trophy: ck.knees.score != null && !res.kneeHidden ? `Knee ${Math.round(m.kneeAngle)}°` : ck.trophy.score != null ? `Tilt ${Math.round(m.shoulderTilt)}°` : '',
       contact: ck.reach.score != null ? `${m.impactHeight.toFixed(2)}×` : '',
       finish: ck.finish.score != null ? (m.finishDrop >= 0 ? 'Low' : 'High') : '',
     };
@@ -430,6 +432,7 @@
     const maxH = Math.max(1.8, ...tel.hand, ...tel.toss) + 0.05;
     top.lo = 0.3; top.hi = maxH;
     const angs = tel.elbow.concat(tel.knee).filter((v) => v != null);
+    if (!angs.length) angs.push(90);
     bot.lo = Math.min(60, Math.floor((Math.min(...angs) - 8) / 10) * 10); bot.hi = 188;
     Object.assign(graph, { layer, w, h, x0, x1, top, bot, dpr });
     const X = (t) => x0 + ((t - tel.t0) / (tel.t1 - tel.t0)) * (x1 - x0);
@@ -546,11 +549,11 @@
       const hand = interp(tel.hand, t), elbow = interp(tel.elbow, t), knee = interp(tel.knee, t), toss = interp(tel.toss, t), hip = interp(tel.hip, t);
       const f2 = (v) => (v == null ? '–' : v.toFixed(2)), f0 = (v) => (v == null ? '–' : Math.round(v));
       els.hudHand.innerHTML = `${f2(hand)}<i>× height</i>`;
-      els.hudElbow.innerHTML = `${f0(elbow)}<i>°</i>`;
-      els.hudKnee.innerHTML = knee == null ? `n/a<i>feet hidden</i>` : `${f0(knee)}<i>°</i>`;
+      els.hudElbow.innerHTML = elbow == null ? `n/a<i>wrong angle</i>` : `${f0(elbow)}<i>°</i>`;
+      els.hudKnee.innerHTML = knee == null ? `n/a<i>leg hidden</i>` : `${f0(knee)}<i>°</i>`;
       els.readout.innerHTML = [
         ['Racket hand', GC.hand, `${f2(hand)}×`], ['Toss hand', GC.toss, `${f2(toss)}×`], ['Hips', '#8a94a3', `${f2(hip)}×`],
-        ['Front knee', GC.knee, knee == null ? 'n/a' : `${f0(knee)}°`], ['Racket elbow', '#9bb000', `${f0(elbow)}°`],
+        ['Front knee', GC.knee, knee == null ? 'n/a' : `${f0(knee)}°`], ['Racket elbow', '#9bb000', elbow == null ? 'n/a' : `${f0(elbow)}°`],
       ].map(([n, c, v]) => `<span><i style="background:${c}"></i>${n} <b>${v}</b></span>`).join('');
       drawGraph(t);
     }

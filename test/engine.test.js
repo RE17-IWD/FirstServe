@@ -350,3 +350,105 @@ test('telemetry traces line up with the phases and the reach measurement', () =>
   }
   assert.equal(FS.telemetry({ ok: false }), null);
 });
+
+// ---------------------------------------------------------------- any camera angle
+// test/serve3d.js films the same three serves in 3D from any direction (see its header for the
+// angles: 0 = side fence, 90 = behind, 180 = other side, 270 = from the net).
+const S3 = require('./serve3d.js');
+const ANGLES = Array.from({ length: 24 }, (_, i) => i * 15);
+const shot = (k, o) => FS.analyze(S3.film(k, o));
+
+test('the same serve gets about the same score from every direction', () => {
+  // The three serves stay in their own bands, so a player isn't rated a level up or down
+  // because of where the phone stood.
+  for (const [k, lo, hi] of [['advanced', 88, 100], ['intermediate', 50, 76], ['beginner', 10, 42]]) {
+    for (const az of ANGLES) {
+      const r = shot(k, { az });
+      assert.equal(r.ok, true, `${k} from ${az}: ${r.message}`);
+      assert.equal(r.hand, 'right');
+      assert.ok(r.overall >= lo && r.overall <= hi, `${k} from ${az}: ${r.overall} not in ${lo}..${hi}`);
+    }
+  }
+});
+
+test('phases do not depend on the camera angle', () => {
+  for (const k of KEYS) for (const az of ANGLES) {
+    const t = shot(k, { az }).phases.find((p) => p.key === 'contact').t;
+    assertClose(t, S3.T_CONTACT[k], 0.07, `${k} from ${az}: contact`);
+  }
+});
+
+test('the camera angle is worked out for right- and left-handers', () => {
+  const want = { 0: 'side', 90: 'behind', 180: 'side', 270: 'front' };
+  for (const k of KEYS) for (const az of [0, 90, 180, 270]) {
+    assert.equal(shot(k, { az, zNoise: 0.05 }).view.key, want[az], `${k} from ${az}`);
+    const l = shot(k, { az, zNoise: 0.05, lefty: true });
+    assert.equal(l.hand, 'left');
+    assert.equal(l.view.key, want[az], `left-handed ${k} from ${az}`);
+  }
+});
+
+test('knee angle, shoulder tilt and contact height match the real 3D body from every side', () => {
+  for (const k of KEYS) for (const az of ANGLES) {
+    const r = shot(k, { az }), i = r.phases.find((p) => p.key === 'trophy').i;
+    const q = S3.truthAt(S3.poseAt(k, i / 30));
+    assertClose(r.metrics.kneeAngle, q.knee, 36, `${k} from ${az}: knee`);
+    assertClose(r.metrics.shoulderTilt, q.shoulderTilt, 8, `${k} from ${az}: tilt`);
+    assertClose(r.metrics.impactHeight, shot(k, { az: 0 }).metrics.impactHeight, 0.12, `${k} from ${az}: contact height`);
+  }
+});
+
+test('from behind or the net, checks that cannot be seen are skipped, not guessed', () => {
+  for (const k of KEYS) for (const az of [90, 270]) {
+    const r = shot(k, { az }), c = Object.fromEntries(r.checks.map((x) => [x.key, x]));
+    assert.equal(c.trophy.score, null);
+    assert.equal(c.trophy.skipped, 'angle');
+    for (const key of ['toss', 'reach']) {
+      assert.equal(c[key].partial, true, key);
+      assert.ok(c[key].gauges.length && c[key].gauges.every((g) => !g.sideOnly), `${key} still shows an arm angle`);
+    }
+    for (const key of ['knees', 'legs']) assert.ok(c[key].score != null && !c[key].partial, key);
+    assert.ok(r.focus.every((x) => x.score != null));
+    assert.ok(r.warnings.some((w) => /film one more serve from the side/.test(w)));
+    assert.ok(FS.telemetry(r).elbow.every((v) => v == null), 'elbow trace should be empty');
+  }
+  const side = shot('advanced', { az: 0 });
+  assert.ok(side.checks.every((x) => x.score != null && !x.partial));
+  assert.equal(side.warnings.length, 0);
+});
+
+test('a racket hand hidden behind the body skips the follow-through', () => {
+  const fr = S3.film('advanced', { az: 90 }), c = Math.round(S3.T_CONTACT.advanced * 30);
+  fr.forEach((f, i) => { if (i > c + 3) f.lm[16] = { ...f.lm[16], v: 0.3 }; });
+  const fin = FS.analyze(fr).checks.find((x) => x.key === 'finish');
+  assert.equal(fin.score, null);
+  assert.equal(fin.skipped, 'angle');
+});
+
+test('camera distance and height barely move the score', () => {
+  for (const k of KEYS) for (const az of [0, 90, 180, 270]) {
+    const base = shot(k, { az }).overall;
+    for (const o of [{ dist: 3 }, { dist: 8 }, { dist: 12 }, { height: 0.3 }, { height: 1.3 }]) {
+      assertClose(shot(k, { az, ...o }).overall, base, 10, `${k} from ${az}, ${JSON.stringify(o)}`);
+    }
+  }
+});
+
+test('without 3D points an end-on clip is still recognised', () => {
+  for (const k of KEYS) {
+    assert.equal(shot(k, { az: 90, three: false }).view.key, 'end');
+    assert.equal(shot(k, { az: 0, three: false }).view.key, 'side');
+  }
+});
+
+test('too little in view: no overall score, but the visible checks still count', () => {
+  const fr = S3.film('advanced', { az: 90 }), c = Math.round(S3.T_CONTACT.advanced * 30);
+  fr.forEach((f, i) => {
+    for (let j = 25; j < 33; j++) f.lm[j] = { ...f.lm[j], v: 0.1 };
+    if (i > c + 3) f.lm[16] = { ...f.lm[16], v: 0.3 };
+  });
+  const r = FS.analyze(fr);
+  assert.equal(r.ok, true);
+  assert.equal(r.overall, null);
+  assert.ok(r.checks.some((x) => x.score != null));
+});

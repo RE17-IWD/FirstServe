@@ -5,8 +5,9 @@
     python pipeline/extract.py videos/ -o out/ -j 4     -> one JSON per video, same folder layout
 
 The output uses the browser app's frame format:
-    {"t": seconds, "lm": [{"x", "y", "v"} x 33] or null}
-with x multiplied by width/height so angles are not stretched.
+    {"t": seconds, "lm": [{"x", "y", "v"} x 33] or null, "w": [{"x", "y", "z"} x 33]}
+with x multiplied by width/height so angles are not stretched. "w" is MediaPipe's 3D estimate
+in metres, centred between the hips; it is left out when there is no pose.
 
 This copies what src/app.js does in the browser, so results match:
   * the same model file (pose_landmarker_full, float16 v1) and MediaPipe 0.10.32
@@ -65,12 +66,17 @@ def timestamp_ms(t: float) -> int:
     return math.floor(t * 1000 + 0.5) + 1
 
 
-def to_frame(t: float, landmarks, aspect: float, ndigits: int = 5) -> dict:
+def to_frame(t: float, landmarks, aspect: float, ndigits: int = 5, world=None) -> dict:
+    """One frame. `world` is MediaPipe's 3D guess (metres, origin between the hips, x right,
+    y down, z away from the camera). The engine uses it to work out where the camera stood."""
     if not landmarks:
         return {"t": round(t, 6), "lm": None}
     lm = [{"x": round(p.x * aspect, ndigits), "y": round(p.y, ndigits),
            "v": round(p.visibility if p.visibility is not None else 1.0, 3)} for p in landmarks]
-    return {"t": round(t, 6), "lm": lm}
+    out = {"t": round(t, 6), "lm": lm}
+    if world:
+        out["w"] = [{"x": round(p.x, 4), "y": round(p.y, 4), "z": round(p.z, 4)} for p in world]
+    return out
 
 
 # --------------------------------------------------------------- model + video
@@ -209,7 +215,8 @@ def extract_one(video: Path, out: Path, model: Path, rel: str) -> dict:
             res = lmk.detect_for_video(img, timestamp_ms(t))
             pose = res.pose_landmarks[0] if res.pose_landmarks else None
             found += pose is not None
-            frames.append(to_frame(t, pose, aspect))
+            world = res.pose_world_landmarks[0] if pose and res.pose_world_landmarks else None
+            frames.append(to_frame(t, pose, aspect, world=world))
     doc = {
         "format": FORMAT,
         "source": rel,
