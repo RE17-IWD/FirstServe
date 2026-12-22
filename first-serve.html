@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0b1726">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23d9f24a'/%3E%3Cpath d='M5 9c6 3 6 11 0 14M27 9c-6 3-6 11 0 14' stroke='%23fff' stroke-width='2.4' fill='none'/%3E%3C/svg%3E">
 <!-- No third-party requests: no web fonts, CDNs or analytics. build.js fills in the script hashes. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-xsa9autFHpX4o0NuVzoscIImEpwwlzmb+7eZESd83Ig=' 'sha256-1aWFCvVw79hKMqjxci4ZgIyhgmW71p6BzVit4n2JwSs=' 'sha256-jj3YqOfq8qD7sybLKIdw1l/i6pN+q6zGYB5Hhf2spsE=' 'sha256-oFQ44TwRYILC15eNgfrab/NEanEUS+QnuLXLhP32alU='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-zjK8kAvMqip15k/HMegGYRYef79ELZAgRpAqQ4PYEtI=' 'sha256-1aWFCvVw79hKMqjxci4ZgIyhgmW71p6BzVit4n2JwSs=' 'sha256-vVf7oOZgw9w6KyJC2LWTNluQaBU/LjsAEQZDwKBDNKE=' 'sha256-uMGQ8bf/tacb6cYwniAEORFvKEQX7nrCFqCarkHZCko=' 'sha256-DzecsxIL5DHjhh9AZ5Hp9EZUm2EspWEml6PK1EtvYMs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <style>
 :root {
@@ -195,6 +195,76 @@ footer a { color: inherit; }
 .drop { position: fixed; inset: 0; z-index: 50; background: rgba(21,87,214,.12); border: 4px dashed var(--accent); display: none; place-items: center; font-size: 22px; font-weight: 800; color: var(--accent); }
 .drop.on { display: grid; }
 
+/* ---------- broadcast HUD on the video */
+.hud { position: absolute; left: 14px; top: 58px; display: grid; gap: 6px; pointer-events: none; z-index: 2; }
+.hud .st { background: rgba(11,23,38,.78); backdrop-filter: blur(6px); color: #fff; border-radius: 10px; padding: 6px 10px 5px; min-width: 104px; border-left: 3px solid var(--c, #fff); }
+.hud .st small { display: block; font-size: 10px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: #a9b6c7; }
+.hud .st b { font-size: 19px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.hud .st b i { font-style: normal; font-size: 12px; font-weight: 700; color: #a9b6c7; margin-left: 2px; }
+.hud[hidden], .pip[hidden] { display: none; }
+.pip { position: absolute; right: 14px; bottom: 12px; width: 23%; min-width: 120px; aspect-ratio: 3 / 4; border-radius: 12px; overflow: hidden; background: linear-gradient(#10233b, #0b1726); border: 1px solid rgba(255,255,255,.18); box-shadow: 0 6px 20px rgba(0,0,0,.35); pointer-events: none; z-index: 2; }
+.pip canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pip span { position: absolute; left: 8px; top: 7px; white-space: nowrap; font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--ball); }
+.stage.portrait .pip { width: 32%; }
+
+/* ---------- motion graph */
+.graph-card { margin-top: 22px; padding: 16px 16px 12px; }
+.card-h { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 0 2px 10px; }
+.card-h h3 { margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.card-h .sub { font-size: 13px; color: var(--ink-2); }
+.readout { display: flex; gap: 6px 14px; flex-wrap: wrap; margin: 0 2px 8px; font-size: 13px; color: var(--ink-2); }
+.readout span { display: inline-flex; align-items: center; gap: 6px; }
+.readout i { width: 14px; height: 4px; border-radius: 2px; display: inline-block; }
+.readout b { color: var(--ink); font-variant-numeric: tabular-nums; min-width: 42px; display: inline-block; }
+.graph { position: relative; width: 100%; height: 260px; touch-action: none; cursor: crosshair; }
+.graph canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rhythm { margin: 14px 2px 2px; }
+.rhythm h4 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.rrow { display: grid; grid-template-columns: 92px 1fr; gap: 10px; align-items: center; margin: 5px 0; font-size: 12.5px; font-weight: 700; color: var(--ink-2); }
+.rbar { display: flex; height: 26px; border-radius: 8px; overflow: hidden; background: #eef2f6; }
+.rbar span { display: grid; place-items: center; color: #fff; font-size: 11.5px; font-weight: 800; white-space: nowrap; overflow: hidden; min-width: 2px; }
+.rbar .r1 { background: #3aa6d8; } .rbar .r2 { background: #0b1726; } .rbar .r3 { background: #7a8aa0; }
+.rhythm p { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); }
+
+/* ---------- results tabs */
+.tabs { display: flex; gap: 4px; padding: 4px; background: #e9edf3; border-radius: 14px; }
+.tabs button { flex: 1; border: 0; background: transparent; padding: 10px 12px; min-height: 44px; border-radius: 11px; font-weight: 700; color: var(--ink-2); }
+.tabs button[aria-selected="true"] { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(11,23,38,.12); }
+.radar-card { padding: 16px 18px 10px; }
+.radar-card svg { display: block; width: 100%; max-width: 360px; margin: 0 auto; }
+.radar-key { display: flex; justify-content: center; gap: 16px; font-size: 12px; color: var(--ink-2); font-weight: 600; margin-top: 2px; }
+.radar-key i { display: inline-block; width: 16px; height: 0; border-top: 3px solid; vertical-align: middle; margin-right: 5px; }
+.gcheck { padding: 14px 18px; border-top: 1px solid var(--line); }
+.gcheck:first-of-type { border-top: 0; }
+.gcheck header { display: flex; align-items: baseline; gap: 8px; }
+.gcheck header b { font-size: 15px; }
+.gcheck header .grow { flex: 1; }
+.gcheck header .val { font-weight: 800; font-variant-numeric: tabular-nums; }
+.gcheck header .lvl { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.gcheck .skip { font-size: 13px; color: var(--muted); margin-top: 4px; }
+.gauge { margin-top: 10px; }
+.gauge .gl { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--ink-2); }
+.gauge .gl b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.gauge .gb { position: relative; height: 10px; margin: 18px 0 24px; border-radius: 99px; overflow: visible; }
+.gauge .gb .z { position: absolute; top: 0; bottom: 0; }
+.gauge .gb .z1 { background: #f6c9c4; border-radius: 99px 0 0 99px; } .gauge .gb .z2 { background: #f8e2b0; } .gauge .gb .z3 { background: #b9e8d1; border-radius: 0 99px 99px 0; }
+.gauge .gb.rev .z1 { border-radius: 0 99px 99px 0; } .gauge .gb.rev .z3 { border-radius: 99px 0 0 99px; }
+.gauge .you { position: absolute; top: -4px; width: 18px; height: 18px; margin-left: -9px; border-radius: 50%; background: var(--ink); border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+.gauge .you::after { content: "YOU"; position: absolute; top: -17px; left: 50%; transform: translateX(-50%); font-size: 9.5px; font-weight: 800; letter-spacing: .06em; color: var(--ink); }
+.gauge .pro { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--great); }
+.gauge .pro::after { content: attr(data-l); position: absolute; top: 17px; left: 50%; transform: translateX(-50%); font-size: 9.5px; font-weight: 800; letter-spacing: .06em; color: var(--great); white-space: nowrap; }
+.gauge .ends { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); font-weight: 600; margin-top: -8px; }
+.summary-line { font-size: 13px; font-weight: 700; color: var(--ink); margin-top: 8px; }
+.kf small { position: absolute; right: 6px; top: 6px; font-size: 10.5px; font-weight: 800; color: var(--ink); background: var(--ball); padding: 1px 6px; border-radius: 99px; font-variant-numeric: tabular-nums; }
+@media (max-width: 680px) {
+  .hud { display: none; }
+  .graph { height: 220px; }
+  .pip { width: 22%; min-width: 0; }
+  .pip span { font-size: 8.5px; left: 6px; top: 5px; }
+  .stage.portrait .pip { width: 28%; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
 @media (max-width: 1020px) {
   .main { grid-template-columns: 1fr; }
   .grid4 { grid-template-columns: repeat(2, 1fr); }
@@ -251,6 +321,7 @@ footer a { color: inherit; }
   </section>
 
   <section class="main">
+    <div class="leftcol">
     <div class="card player">
       <div class="stage" id="stage">
         <video id="video" playsinline muted preload="auto"></video>
@@ -260,6 +331,12 @@ footer a { color: inherit; }
           <span class="grow"></span>
           <span class="tag" id="srcTag"><span class="dot"></span><span id="srcText">Demo serve</span></span>
         </div>
+        <div class="hud" id="hud" aria-hidden="true">
+          <div class="st" style="--c:#d9f24a"><small>Racket hand</small><b id="hudHand">–</b></div>
+          <div class="st" style="--c:#d9f24a"><small>Elbow</small><b id="hudElbow">–</b></div>
+          <div class="st" style="--c:#ff9f5a"><small>Front knee</small><b id="hudKnee">–</b></div>
+        </div>
+        <div class="pip" id="pip" hidden aria-hidden="true"><canvas id="pipCv"></canvas><span>Model serve</span></div>
         <div class="legend" aria-hidden="true"><span><i style="background:#d9f24a"></i>Racket arm</span><span><i style="background:#5fd4ff"></i>Toss arm</span><span><i style="background:#ff9f5a"></i>Front leg</span></div>
         <div class="busy" id="busy" role="status" aria-live="polite">
           <div>
@@ -282,12 +359,20 @@ footer a { color: inherit; }
         <button class="toggle" id="tSkel" aria-pressed="true"><i style="background:#fff;border:2px solid #0b1726"></i>Body</button>
         <button class="toggle" id="tAng" aria-pressed="true"><i style="background:#ff9f5a"></i>Angles</button>
         <button class="toggle" id="tPath" aria-pressed="true"><i style="background:#d9f24a"></i>Racket path</button>
+        <button class="toggle" id="tPro" aria-pressed="false" title="Show a model serve built from published pro measurements, in step with yours"><i style="background:#0b1726"></i>Model serve</button>
       </div>
       <div class="timeline" id="timeline" role="slider" tabindex="0" aria-label="Video position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
         <div class="track"></div><div class="serve" id="serveSpan"></div><div class="fill" id="fill"></div><div class="head" id="head"></div>
         <div id="marks"></div>
       </div>
       <div class="strip" id="strip" aria-label="Key moments"></div>
+    </div>
+    <div class="card graph-card" id="graphCard" hidden>
+      <div class="card-h"><h3>Motion graph</h3><span class="sub">How your body moved through the serve. Tap the graph to jump the video there.</span></div>
+      <div class="readout" id="readout"></div>
+      <div class="graph" id="graph" role="img" aria-label="Graph of racket hand, toss hand and hip height, and knee and elbow angles, through the serve"><canvas id="graphCv"></canvas></div>
+      <div class="rhythm" id="rhythm"></div>
+    </div>
     </div>
 
     <aside class="side" id="side" aria-live="polite"></aside>
@@ -599,14 +684,17 @@ footer a { color: inherit; }
     }
     // Is this actually a serve? Without this, standing still, waving, stretching or a forehand
     // would still get a score and tips. A serve needs all of:
-    //  - the toss hand lifted to at least shoulder height before contact,
+    //  - the toss hand lifted to at least the middle of the chest before contact (beginners
+    //    often release a low toss around chest height; on THETIS a shoulder-height rule turned
+    //    away 46 real beginner serves, and the speed and racket-hand rules still reject
+    //    non-serves),
     //  - the racket hand above the head before or around contact,
     //  - a fast racket hand (a real swing, not a slow reach),
     //  - the racket hand coming back down after contact (unless the clip ends first).
     const NOT_SERVE = { ok: false, reason: 'no-serve', message: "We couldn't find a serve in this clip. Film one full serve, from the toss to the follow-through, with the whole body in the picture." };
     const near = (lo, hi, fn) => { for (let i = Math.max(0, lo); i <= Math.min(n - 1, hi); i++) if (fn(i)) return true; return false; };
     const sc = {};
-    sc.tossUp = near(contact - idx(1.5), contact, (i) => P(i, S.tWr).y < P(i, S.tSh).y);
+    sc.tossUp = near(contact - idx(1.5), contact, (i) => P(i, S.tWr).y < P(i, S.tSh).y + 0.5 * (hipY(i) - P(i, S.tSh).y));
     // Motion blur often hides the racket hand at contact. When the model never saw it there,
     // we can't check its height, so we don't hold that against the clip (reach is skipped below).
     const seenWr = (i) => { const f = rawFrames[i]; return !!(f && f.lm && f.lm[S.hWr] && (f.lm[S.hWr].v ?? 1) >= 0.5); };
@@ -759,6 +847,21 @@ footer a { color: inherit; }
       },
     ].map((c) => ({ ...c, status: c.score >= 80 ? 'great' : c.score >= 55 ? 'good' : 'focus' }));
 
+    // ---- benchmark gauges: the measurements behind each score, on the same beginner → pro
+    // scale the score uses (the ramp ends). `pro` is the published pro average where the
+    // research gives one (Jacquier-Bret & Gorce 2024); otherwise the "great" end is the target.
+    // `lowerIsBetter` gauges (a straighter knee is worse) run right to left.
+    const G = (label, value, bad, good, unit, extra = {}) => ({ label, value: +(+value).toFixed(unit === '×' ? 2 : 1), bad, good, unit, pro: null, ...extra });
+    const GAUGES = {
+      knees: [G('Front knee angle', m.kneeAngle, 165, 125, '°', { pro: 115, lowerIsBetter: true }), G('Hip drop', 100 * m.hipDrop, 2, 7, '%')],
+      toss: [G('Toss arm straightness', m.tossElbow, 125, 160, '°'), G('Toss arm from vertical', m.tossLean, 55, 20, '°', { lowerIsBetter: true })],
+      trophy: [G('Shoulder tilt', m.shoulderTilt, 5, 22, '°', { pro: 25 }), G('Elbow height vs shoulder', 100 * m.trophyElbowHeight, -14, -1, '%', { signed: true })],
+      reach: [G('Contact height', m.impactHeight, 1.22, 1.45, '×', { pro: 1.5 }), G('Arm at contact', m.contactElbow, 120, 150, '°', { pro: 150 })],
+      legs: [G('Hip rise', 100 * m.legDrive, 3, 14, '%')],
+      finish: [G('Hand below hips', 100 * m.finishDrop, -32, 2, '%')],
+    };
+    for (const c of checks) c.gauges = GAUGES[c.key] || [];
+
     // ---- can we see the legs? Phone clips often cut off the feet. A knee or ankle the model
     // can't see gets guessed, and the guess is usually a straight leg, so the knee and leg
     // checks would blame the player for the camera. Count serve frames where every knee and
@@ -776,12 +879,14 @@ footer a { color: inherit; }
       for (const c of checks) if (c.key === 'knees' || c.key === 'legs') {
         c.status = 'unknown'; c.measured = c.score; c.score = null;
         c.detail = 'Your feet were out of the picture, so this one was skipped';
+        c.gauges = [];
       }
     }
     if (contactHidden) {
       for (const c of checks) if (c.key === 'reach') {
         c.status = 'unknown'; c.measured = c.score; c.score = null;
         c.detail = "Your racket hand was a blur at contact, so this one was skipped";
+        c.gauges = [];
       }
     }
     const scored = checks.filter((c) => c.score != null);
@@ -799,8 +904,16 @@ footer a { color: inherit; }
     if (view.key === 'front') warnings.push('This looks like it was filmed from the front or behind. Knee bend, reach and leg drive are most accurate when the camera films from the side.');
     if (dt * slow > 1 / 20) warnings.push('The video has a low frame rate, so fast moments like contact may be missed.');
 
+    // ---- rhythm: time between the key moments, in real-time seconds (slow motion undone)
+    const tAt = (k) => phases.find((p) => p.key === k).t;
+    const tempo = {
+      toss: +((tAt('trophy') - tAt('toss')) / slow).toFixed(2),     // toss → trophy (the load)
+      swing: +((tAt('contact') - tAt('trophy')) / slow).toFixed(2),  // trophy → contact (the swing)
+      finish: +((tAt('finish') - tAt('contact')) / slow).toFixed(2), // contact → finish
+    };
+
     return {
-      ok: true, hand, facing, view, peakSpeed: +(Math.max(...(hand === 'left' ? spL : spR)) / slow).toFixed(2), slowMotion: slow > 1 ? +slow.toFixed(1) : 1, swaps: repaired.swaps, H, groundY, frames, phases, metrics: m, checks, overall,
+      ok: true, hand, facing, tempo, view, peakSpeed: +(Math.max(...(hand === 'left' ? spL : spR)) / slow).toFixed(2), slowMotion: slow > 1 ? +slow.toFixed(1) : 1, swaps: repaired.swaps, H, groundY, frames, phases, metrics: m, checks, overall,
       focus: focusList.slice(0, 2),
       strength: sorted[sorted.length - 1].score >= 55 ? sorted[sorted.length - 1] : null,
       warnings,
@@ -940,7 +1053,34 @@ footer a { color: inherit; }
     return { kind: 'sample', key, label: s.label, aspect: ASPECT, frames, duration: dur, bodyScale: S, ground };
   }
 
-  const api = { L, analyze, prepare, makeSample, SAMPLES, angle3, fromVertical, mid, ASPECT, SEG };
+  /* ======================================================================
+     Telemetry: per-frame traces of the serve for the motion graph.
+     Heights are above the court in body heights (1.0 = the player's standing
+     height). Angles are inside angles in degrees (180 = straight). Covers just
+     before the ready position to just after the finish.
+     ====================================================================== */
+  function telemetry(res) {
+    if (!res || !res.ok) return null;
+    const S = sideMap(res.hand), H = res.H, gy = res.groundY;
+    const ph = Object.fromEntries(res.phases.map((p) => [p.key, p.t]));
+    const t0 = ph.ready - 0.25, t1 = ph.finish + 0.35;
+    const legs = res.checks.find((c) => c.key === 'knees');
+    const legsOk = !(legs && legs.score == null && /feet/.test(legs.detail));
+    const out = { t: [], hand: [], toss: [], hip: [], knee: [], elbow: [], t0, t1 };
+    for (const f of res.frames) {
+      if (f.t < t0 || f.t > t1) continue;
+      const lm = f.lm, h = (y) => +((gy - y) / H).toFixed(3);
+      out.t.push(f.t);
+      out.hand.push(h(lm[S.hWr].y));
+      out.toss.push(h(lm[S.tWr].y));
+      out.hip.push(h(mid(lm[L.lHip], lm[L.rHip]).y));
+      out.knee.push(legsOk ? Math.round(angle3(lm[S.fHip], lm[S.fKn], lm[S.fAn])) : null);
+      out.elbow.push(Math.round(angle3(lm[S.hSh], lm[S.hEl], lm[S.hWr])));
+    }
+    return out;
+  }
+
+  const api = { L, analyze, telemetry, sideMap, prepare, makeSample, SAMPLES, angle3, fromVertical, mid, ASPECT, SEG };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FirstServe = api;
 })(typeof window !== 'undefined' ? window : globalThis);
@@ -1017,6 +1157,213 @@ footer a { color: inherit; }
   const api = { VERSION, MP, MODEL, SAMPLE_FPS, MAX_SECONDS, getLandmarker, extractFrames, seekVideo };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FSPose = api;
+})(typeof window !== 'undefined' ? window : globalThis);
+</script>
+<script>
+/* ==========================================================================
+   First Serve — drawing
+   view = { x, y, s }  → screen = (view.x + p.x * s, view.y + p.y * s)
+   ========================================================================== */
+(function (root) {
+  'use strict';
+  const L = { nose: 0, lSh: 11, rSh: 12, lEl: 13, rEl: 14, lWr: 15, rWr: 16, lHip: 23, rHip: 24, lKn: 25, rKn: 26, lAn: 27, rAn: 28 };
+  const BONES = [[11, 12], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [11, 13], [13, 15], [12, 14], [14, 16]];
+  const C = {
+    limb: '#dde3ea', limbFar: '#b3bfcc', shirt: '#f8fafc', shirtShade: '#dfe6ee', shorts: '#22324a',
+    shoe: '#ffffff', sole: '#2b3442', line: 'rgba(12,22,38,0.38)', racket: '#1c2230', racketAccent: '#d6e64a',
+    ball: '#d6e64a', bones: 'rgba(214,230,74,0.95)', joint: '#ffffff',
+  };
+
+  const sx = (v, p) => v.x + p.x * v.s, sy = (v, p) => v.y + p.y * v.s;
+  const P = (v, p) => ({ x: sx(v, p), y: sy(v, p) });
+  const midp = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+
+  // tapered capsule between two screen points
+  function capsule(ctx, a, b, ra, rb, fill, stroke) {
+    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1e-6;
+    const ang = Math.atan2(dy, dx);
+    ctx.beginPath();
+    ctx.arc(a.x, a.y, ra, ang + Math.PI / 2, ang - Math.PI / 2);
+    ctx.arc(b.x, b.y, rb, ang - Math.PI / 2, ang + Math.PI / 2);
+    ctx.closePath();
+    ctx.fillStyle = fill; ctx.fill();
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.2; ctx.stroke(); }
+  }
+
+  /* ------------------------------------------------------------- court */
+  function court(ctx, rect, opt) {
+    const { x, y, w, h } = rect;
+    const hz = y + h * 0.5, groundPx = opt.groundPx, feetX = opt.feetX, dir = opt.facing || 1;
+    // stadium + windscreen
+    let g = ctx.createLinearGradient(0, y, 0, hz);
+    g.addColorStop(0, '#0d1b2e'); g.addColorStop(1, '#132a45');
+    ctx.fillStyle = g; ctx.fillRect(x, y, w, hz - y);
+    ctx.fillStyle = '#173f33'; ctx.fillRect(x, hz - h * 0.14, w, h * 0.14);
+    ctx.strokeStyle = 'rgba(255,255,255,0.05)'; ctx.lineWidth = 1;
+    for (let k = x; k < x + w; k += Math.max(10, h * 0.03)) { ctx.beginPath(); ctx.moveTo(k, y); ctx.lineTo(k, hz - h * 0.14); ctx.stroke(); }
+    ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(x, hz - h * 0.14, w, 2);
+    // ground: run-off (behind baseline) and court (toward the net), split by the baseline in perspective
+    const vp = { x: x + w * 0.5, y: hz };
+    const bottomX = vp.x + (feetX - vp.x) * ((y + h - vp.y) / (groundPx - vp.y || 1));
+    ctx.fillStyle = '#2d6a4f'; ctx.fillRect(x, hz, w, y + h - hz);
+    ctx.beginPath();
+    ctx.moveTo(vp.x, vp.y);
+    ctx.lineTo(dir > 0 ? x + w : x, hz); ctx.lineTo(dir > 0 ? x + w : x, y + h); ctx.lineTo(bottomX, y + h);
+    ctx.closePath(); ctx.fillStyle = '#2a5d9a'; ctx.fill();
+    // court texture fade toward horizon
+    g = ctx.createLinearGradient(0, hz, 0, y + h);
+    g.addColorStop(0, 'rgba(8,18,32,0.45)'); g.addColorStop(1, 'rgba(8,18,32,0)');
+    ctx.fillStyle = g; ctx.fillRect(x, hz, w, y + h - hz);
+    // baseline (wider near the camera)
+    const off = (yy) => (yy - hz) / (y + h - hz);
+    ctx.beginPath();
+    ctx.moveTo(vp.x, vp.y);
+    ctx.lineTo(bottomX - dir * 0.5 - 9 * off(y + h) * dir * 0, y + h);
+    ctx.lineTo(bottomX + dir * Math.max(4, h * 0.022), y + h);
+    ctx.closePath(); ctx.fillStyle = 'rgba(255,255,255,0.92)'; ctx.fill();
+    // label
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.font = '700 ' + Math.max(11, h * 0.028) + 'px ' + (opt.font || 'sans-serif');
+    ctx.textAlign = dir > 0 ? 'right' : 'left';
+    ctx.fillText(dir > 0 ? 'NET →' : '← NET', dir > 0 ? x + w - 12 : x + 12, hz + h * 0.06);
+  }
+
+  /* ---------------------------------------------------------- mannequin */
+  function body(ctx, v, f, opt) {
+    const lm = f.lm, U = v.s * (opt.bodyScale || 0.52); // pixels per body-height
+    const p = (j) => P(v, lm[j]);
+    const hit = opt.hand === 'left'
+      ? { sh: 11, el: 13, wr: 15, tSh: 12, tEl: 14, tWr: 16, fHip: 24, fKn: 26, fAn: 28, bHip: 23, bKn: 25, bAn: 27, fT: 32, bT: 31 }
+      : { sh: 12, el: 14, wr: 16, tSh: 11, tEl: 13, tWr: 15, fHip: 23, fKn: 25, fAn: 27, bHip: 24, bKn: 26, bAn: 28, fT: 31, bT: 32 };
+    const ghost = opt.ghost;
+    const A = (c) => (ghost ? 'rgba(255,255,255,0.22)' : c);
+    const line = ghost ? null : C.line;
+    ctx.save();
+    if (ghost) ctx.globalAlpha = 1;
+    // ground shadow
+    if (!ghost && opt.groundPx) {
+      const fx = (p(hit.fAn).x + p(hit.bAn).x) / 2, lift = Math.max(0, opt.groundPx - Math.max(p(hit.fAn).y, p(hit.bAn).y));
+      ctx.fillStyle = `rgba(0,0,0,${0.28 * Math.max(0.3, 1 - lift / (U * 0.3))})`;
+      ctx.beginPath(); ctx.ellipse(fx, opt.groundPx + U * 0.01, U * 0.2, U * 0.025, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    const shoe = (an, toe) => {
+      const a = p(an), t = lm[toe] ? p(toe) : { x: a.x + U * 0.12, y: a.y + U * 0.03 };
+      capsule(ctx, { x: a.x - (t.x - a.x) * 0.25, y: a.y + U * 0.012 }, t, U * 0.028, U * 0.022, A(C.shoe), line);
+      if (!ghost) { ctx.strokeStyle = C.sole; ctx.lineWidth = Math.max(1.5, U * 0.008); ctx.beginPath(); ctx.moveTo(a.x - (t.x - a.x) * 0.25, a.y + U * 0.035); ctx.lineTo(t.x, t.y + U * 0.018); ctx.stroke(); }
+    };
+    // far (back) leg
+    capsule(ctx, p(hit.bHip), p(hit.bKn), U * 0.042, U * 0.033, A(C.limbFar), line);
+    capsule(ctx, p(hit.bKn), p(hit.bAn), U * 0.031, U * 0.021, A(C.limbFar), line);
+    shoe(hit.bAn, hit.bT);
+    // near (front) leg
+    capsule(ctx, p(hit.fHip), p(hit.fKn), U * 0.044, U * 0.034, A(C.limb), line);
+    capsule(ctx, p(hit.fKn), p(hit.fAn), U * 0.032, U * 0.022, A(C.limb), line);
+    shoe(hit.fAn, hit.fT);
+    // shorts
+    const hb = p(hit.bHip), hf = p(hit.fHip);
+    capsule(ctx, hb, { x: hb.x + (p(hit.bKn).x - hb.x) * 0.42, y: hb.y + (p(hit.bKn).y - hb.y) * 0.42 }, U * 0.05, U * 0.045, A(C.shorts), line);
+    capsule(ctx, hf, { x: hf.x + (p(hit.fKn).x - hf.x) * 0.42, y: hf.y + (p(hit.fKn).y - hf.y) * 0.42 }, U * 0.052, U * 0.047, A(C.shorts), line);
+    // torso
+    const sb = p(hit.sh), sf = p(hit.tSh);
+    const out = (q, c, k) => ({ x: q.x + (q.x - c.x) * k, y: q.y + (q.y - c.y) * k });
+    const sc = midp(sb, sf), hc = midp(hb, hf);
+    ctx.beginPath();
+    const a1 = out(sb, sc, 0.18), a2 = out(sf, sc, 0.18), b1 = out(hf, hc, 0.35), b2 = out(hb, hc, 0.35);
+    ctx.moveTo(a1.x, a1.y); ctx.quadraticCurveTo(sc.x + (sc.x - hc.x) * 0.08, sc.y + (sc.y - hc.y) * 0.08, a2.x, a2.y);
+    ctx.quadraticCurveTo((a2.x + b1.x) / 2 + (a2.x - a1.x) * 0.06, (a2.y + b1.y) / 2, b1.x, b1.y);
+    ctx.lineTo(b2.x, b2.y);
+    ctx.quadraticCurveTo((a1.x + b2.x) / 2 - (a2.x - a1.x) * 0.06, (a1.y + b2.y) / 2, a1.x, a1.y);
+    ctx.closePath();
+    if (!ghost) {
+      const g = ctx.createLinearGradient(a1.x, a1.y, a2.x, a2.y);
+      g.addColorStop(0, C.shirtShade); g.addColorStop(0.5, C.shirt); g.addColorStop(1, C.shirtShade);
+      ctx.fillStyle = g;
+    } else ctx.fillStyle = A(C.shirt);
+    ctx.fill(); if (line) { ctx.strokeStyle = line; ctx.lineWidth = 1.2; ctx.stroke(); }
+    // toss arm (behind the head in drawing order)
+    capsule(ctx, sf, p(hit.tEl), U * 0.03, U * 0.025, A(C.limb), line);
+    capsule(ctx, p(hit.tEl), p(hit.tWr), U * 0.025, U * 0.019, A(C.limb), line);
+    capsule(ctx, p(hit.tWr), p(hit.tWr), U * 0.024, U * 0.024, A(C.limb), line);
+    // neck + head
+    const nose = p(0);
+    capsule(ctx, sc, { x: (sc.x * 0.4 + nose.x * 0.6), y: (sc.y * 0.4 + nose.y * 0.6) }, U * 0.026, U * 0.024, A(C.limb), line);
+    ctx.beginPath(); ctx.ellipse(nose.x, nose.y - U * 0.012, U * 0.058, U * 0.066, Math.atan2(nose.x - sc.x, sc.y - nose.y), 0, Math.PI * 2);
+    ctx.fillStyle = A(C.limb); ctx.fill(); if (line) { ctx.strokeStyle = line; ctx.stroke(); }
+    if (!ghost) { // cap
+      ctx.beginPath(); ctx.ellipse(nose.x, nose.y - U * 0.04, U * 0.06, U * 0.035, Math.atan2(nose.x - sc.x, sc.y - nose.y), Math.PI, 0);
+      ctx.fillStyle = C.shorts; ctx.fill();
+    }
+    // racket (drawn before the hitting arm so the hand covers the grip)
+    if (opt.racket != null) racket(ctx, p(hit.wr), opt.racket, U, ghost);
+    // hitting arm
+    capsule(ctx, sb, p(hit.el), U * 0.031, U * 0.026, A(C.limb), line);
+    capsule(ctx, p(hit.el), p(hit.wr), U * 0.026, U * 0.02, A(C.limb), line);
+    capsule(ctx, p(hit.wr), p(hit.wr), U * 0.026, U * 0.026, A(C.limb), line);
+    ctx.restore();
+  }
+
+  function racket(ctx, hand, angDeg, U, ghost) {
+    const a = (angDeg * Math.PI) / 180, ux = Math.sin(a), uy = -Math.cos(a);
+    const at = (d) => ({ x: hand.x + ux * d * U, y: hand.y + uy * d * U });
+    const butt = at(-0.035), throat = at(0.17), head = at(0.29);
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = ghost ? 'rgba(255,255,255,0.22)' : C.racket; ctx.lineWidth = Math.max(2.5, U * 0.02);
+    ctx.beginPath(); ctx.moveTo(butt.x, butt.y); ctx.lineTo(throat.x, throat.y); ctx.stroke();
+    ctx.translate(head.x, head.y); ctx.rotate(Math.atan2(uy, ux));
+    ctx.beginPath(); ctx.ellipse(0, 0, U * 0.125, U * 0.085, 0, 0, Math.PI * 2);
+    if (!ghost) {
+      ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fill();
+      ctx.save(); ctx.clip(); ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1;
+      for (let k = -4; k <= 4; k++) { ctx.beginPath(); ctx.moveTo(-U * 0.13, k * U * 0.018); ctx.lineTo(U * 0.13, k * U * 0.018); ctx.stroke(); }
+      for (let k = -6; k <= 6; k++) { ctx.beginPath(); ctx.moveTo(k * U * 0.018, -U * 0.09); ctx.lineTo(k * U * 0.018, U * 0.09); ctx.stroke(); }
+      ctx.restore();
+    }
+    ctx.lineWidth = Math.max(2.5, U * 0.018); ctx.strokeStyle = ghost ? 'rgba(255,255,255,0.22)' : C.racket; ctx.stroke();
+    if (!ghost) { ctx.beginPath(); ctx.ellipse(0, 0, U * 0.125, U * 0.085, 0, -0.5, 0.5); ctx.strokeStyle = C.racketAccent; ctx.lineWidth = Math.max(1.5, U * 0.008); ctx.stroke(); }
+    ctx.restore();
+  }
+
+  function ball(ctx, v, b, U) {
+    const c = P(v, b), r = Math.max(3.5, U * 0.02);
+    ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); ctx.fillStyle = C.ball; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = Math.max(1, r * 0.22);
+    ctx.beginPath(); ctx.arc(c.x - r * 0.9, c.y, r * 0.75, -0.9, 0.9); ctx.stroke();
+    ctx.beginPath(); ctx.arc(c.x + r * 0.9, c.y, r * 0.75, Math.PI - 0.9, Math.PI + 0.9); ctx.stroke();
+  }
+
+  // "what the pose model sees": thin lines + joint dots
+  function bones(ctx, v, lm, opt) {
+    const w = opt.width || 2.5;
+    ctx.save(); ctx.lineCap = 'round';
+    const seg = (a, b, col, lw) => { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(sx(v, lm[a]), sy(v, lm[a])); ctx.lineTo(sx(v, lm[b]), sy(v, lm[b])); ctx.stroke(); };
+    if (opt.outline) BONES.forEach(([a, b]) => seg(a, b, 'rgba(8,16,30,0.6)', w + 3));
+    const hitSet = opt.hand === 'left' ? ['11-13', '13-15'] : ['12-14', '14-16'];
+    BONES.forEach(([a, b]) => seg(a, b, hitSet.includes(a + '-' + b) ? C.ball : (opt.color || 'rgba(255,255,255,0.95)'), w));
+    const sh = midp(lm[11], lm[12]); seg2(ctx, v, sh, lm[0], opt.color || 'rgba(255,255,255,0.95)', w);
+    [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28].forEach((j) => {
+      ctx.beginPath(); ctx.arc(sx(v, lm[j]), sy(v, lm[j]), w * 1.15, 0, Math.PI * 2);
+      ctx.fillStyle = '#0e1d33'; ctx.fill(); ctx.strokeStyle = C.joint; ctx.lineWidth = 1.4; ctx.stroke();
+    });
+    ctx.restore();
+  }
+  function seg2(ctx, v, a, b, col, lw) { ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(sx(v, a), sy(v, a)); ctx.lineTo(sx(v, b), sy(v, b)); ctx.stroke(); }
+
+  function tag(ctx, x, y, text, opt) {
+    const fs = opt.size || 13;
+    ctx.save();
+    ctx.font = '700 ' + fs + 'px ' + (opt.font || 'sans-serif');
+    const w = ctx.measureText(text).width + fs * 0.9, h = fs * 1.6;
+    ctx.fillStyle = opt.bg || 'rgba(8,16,30,0.8)';
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y - h / 2, w, h, h / 2); else ctx.rect(x, y - h / 2, w, h); ctx.fill();
+    ctx.fillStyle = opt.color || '#fff'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+    ctx.fillText(text, x + fs * 0.45, y + 1);
+    ctx.restore();
+  }
+
+  const api = { court, body, racket, ball, bones, tag, P, BONES, COLORS: C };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.FSDraw = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
 <script>
@@ -1178,6 +1525,53 @@ footer a { color: inherit; }
       arc(sj.hSh, sj.hEl, sj.hWr, C.hit, 'Elbow');
     }
 
+    // ---- coach's markings around the key moments (part of the Angles layer)
+    if (opt.angles !== false && res.metrics) {
+      const fade = (c, before, after) => { const d = t - c; return d < -before || d > after ? 0 : d < 0 ? 1 + d / before : 1 - Math.max(0, d - after * 0.6) / (after * 0.4); };
+      // Trophy: the shoulder line against level, and the toss arm against straight up.
+      const kTr = fade(ph.trophy, 0.18, 0.32);
+      if (kTr > 0) {
+        const q = poseAt(res.frames, ph.trophy);
+        const tSh = q[sj.hSh === 12 ? 11 : 12], hSh = q[sj.hSh];
+        const dx = tSh.x - hSh.x, dy = tSh.y - hSh.y, len = Math.hypot(dx, dy) || 1e-6, ext = 0.16 * res.H;
+        const a = { x: hSh.x - (dx / len) * ext, y: hSh.y - (dy / len) * ext }, b = { x: tSh.x + (dx / len) * ext, y: tSh.y + (dy / len) * ext };
+        ctx.globalAlpha = alpha * kTr;
+        ctx.setLineDash([unit * 3, unit * 3]); ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = unit;
+        ctx.beginPath(); ctx.moveTo(X(a), Y(a)); ctx.lineTo(X(a) + (X(b) - X(a)), Y(a)); ctx.stroke();       // level reference
+        ctx.beginPath(); ctx.moveTo(X(tSh), Y(tSh)); ctx.lineTo(X(tSh), Y(tSh) - 0.42 * res.H * R.s); ctx.strokeStyle = C.toss + 'aa'; ctx.stroke(); // straight up
+        ctx.setLineDash([]);
+        ctx.strokeStyle = C.toss; ctx.lineWidth = unit * 2;
+        ctx.beginPath(); ctx.moveTo(X(a), Y(a)); ctx.lineTo(X(b), Y(b)); ctx.stroke();
+        pill(ctx, X(b) + (dx >= 0 ? 1 : -1) * unit * 22, Y(b) - unit * 6, `Tilt ${Math.round(res.metrics.shoulderTilt)}°`, C.toss, unit);
+        ctx.globalAlpha = alpha;
+      }
+      // Contact: how high the ball was met, against the pro average (1.5 × height).
+      const reach = res.checks && res.checks.find((c) => c.key === 'reach');
+      const kC = reach && reach.score != null ? fade(ph.contact, 0.06, 0.55) : 0;
+      if (kC > 0) {
+        const cl = poseAt(res.frames, ph.contact);
+        const e = cl[sj.hEl], w = cl[sj.hWr], len = Math.hypot(w.x - e.x, w.y - e.y) || 1e-6;
+        const ball = { x: w.x + ((w.x - e.x) / len) * 0.29 * res.H, y: w.y + ((w.y - e.y) / len) * 0.29 * res.H };
+        const gy = res.groundY, proY = gy - 1.5 * res.H, half = 0.32 * res.H;
+        ctx.globalAlpha = alpha * kC;
+        ctx.setLineDash([unit * 4, unit * 3]); ctx.lineWidth = unit * 1.2;
+        ctx.strokeStyle = C.good;
+        ctx.beginPath(); ctx.moveTo(X({ x: ball.x - half }), Y({ y: proY })); ctx.lineTo(X({ x: ball.x + half }), Y({ y: proY })); ctx.stroke();
+        ctx.strokeStyle = C.hit;
+        ctx.beginPath(); ctx.moveTo(X({ x: ball.x - half }), Y(ball)); ctx.lineTo(X({ x: ball.x + half }), Y(ball)); ctx.stroke();
+        // ruler from the court up to the ball
+        ctx.setLineDash([]); ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = unit;
+        const rx = X({ x: ball.x + half });
+        ctx.beginPath(); ctx.moveTo(rx, Y({ y: gy })); ctx.lineTo(rx, Y(ball)); ctx.stroke();
+        for (let k = 0.5; k <= 1.5001; k += 0.5) { const yy = Y({ y: gy - k * res.H }); ctx.beginPath(); ctx.moveTo(rx - unit * 3, yy); ctx.lineTo(rx + unit * 3, yy); ctx.stroke(); }
+        const right = (res.facing || 1) > 0;
+        const lx = X({ x: ball.x + (right ? -1 : 1) * half }) + (right ? -1 : 1) * unit * 26;
+        pill(ctx, lx, Y(ball), `${res.metrics.impactHeight.toFixed(2)}× height`, C.hit, unit);
+        pill(ctx, lx, Y({ y: proY }) + (Math.abs(Y({ y: proY }) - Y(ball)) < unit * 10 ? (proY < ball.y ? -1 : 1) * unit * 10 : 0), 'Pro 1.50×', C.good, unit);
+        ctx.globalAlpha = alpha;
+      }
+    }
+
     // ---- contact burst near the estimated ball position
     const dc = t - ph.contact;
     if (dc > -0.06 && dc < 0.45) {
@@ -1228,7 +1622,7 @@ footer a { color: inherit; }
    ========================================================================== */
 (function () {
   'use strict';
-  const FS = window.FirstServe, Pose = window.FSPose, OV = window.FSOverlay;
+  const FS = window.FirstServe, Pose = window.FSPose, OV = window.FSOverlay, DRAW = window.FSDraw;
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -1238,13 +1632,15 @@ footer a { color: inherit; }
     play: $('play'), back: $('back'), fwd: $('fwd'), speed: $('speed'), time: $('time'),
     tSkel: $('tSkel'), tAng: $('tAng'), tPath: $('tPath'),
     timeline: $('timeline'), fill: $('fill'), head: $('head'), marks: $('marks'), serveSpan: $('serveSpan'),
-    strip: $('strip'), side: $('side'), file: $('file'), demoBtn: $('demoBtn'), credit: $('credit'), drop: $('drop'),
+    strip: $('strip'), side: $('side'), tPro: $('tPro'),
+    hud: $('hud'), hudHand: $('hudHand'), hudElbow: $('hudElbow'), hudKnee: $('hudKnee'), pip: $('pip'), pipCv: $('pipCv'),
+    graphCard: $('graphCard'), graph: $('graph'), graphCv: $('graphCv'), readout: $('readout'), rhythm: $('rhythm'), file: $('file'), demoBtn: $('demoBtn'), credit: $('credit'), drop: $('drop'),
   };
   const ctx = els.cv.getContext('2d');
 
   const state = {
     res: null, frames: null, source: 'demo', name: '', hand: 'auto', speed: 0.5,
-    show: { skeleton: true, angles: true, path: true }, focus: null, lastPhase: null, loop: null, url: null,
+    show: { skeleton: true, angles: true, path: true, pro: false }, tab: 'coach', tel: null, focus: null, lastPhase: null, loop: null, url: null,
     run: 0, // bumped by every new video/demo (and Cancel); older runs see the change and stop
   };
 
@@ -1399,9 +1795,12 @@ footer a { color: inherit; }
       return;
     }
     idle();
+    state.tel = FS.telemetry(res);
+    state.lastPhase = null;
     renderSide();
     renderTimeline();
     renderStrip();
+    renderGraph();
     const ph = phaseMap();
     seek(Math.max(0, ph.ready - 0.3));
     state.loop = [Math.max(0, ph.ready - 0.5), Math.min(els.video.duration || 1e9, ph.finish + 0.7)];
@@ -1423,10 +1822,30 @@ footer a { color: inherit; }
   function renderSide() {
     const res = state.res;
     const [lvl, blurb] = LEVEL(res.overall);
-    const top = res.focus[0], second = res.focus[1];
+    const scored = res.checks.filter((c) => c.score != null), goodN = scored.filter((c) => c.status !== 'focus').length;
     const handSel = `<select id="handSel" aria-label="Racket hand"><option value="auto"${state.hand === 'auto' ? ' selected' : ''}>${res.hand === 'left' ? 'Left' : 'Right'}-handed (auto)</option><option value="right"${state.hand === 'right' ? ' selected' : ''}>Right-handed</option><option value="left"${state.hand === 'left' ? ' selected' : ''}>Left-handed</option></select>`;
-    let html = `<div class="card score-card">${ring(res.overall)}<div><h2>${lvl}</h2><p>${blurb}</p><div class="meta"><span>${handSel}</span>${res.view && res.view.label ? `<span>${esc(res.view.label)}</span>` : ''}</div></div></div>`;
+    let html = `<div class="card score-card">${ring(res.overall)}<div><h2>${lvl}</h2><p>${blurb}</p><div class="summary-line">${goodN} of ${scored.length} checks look good${scored.length < 6 ? ` · ${6 - scored.length} skipped` : ''}</div><div class="meta"><span>${handSel}</span>${res.view && res.view.label ? `<span>${esc(res.view.label)}</span>` : ''}</div></div></div>`;
+    html += `<div class="tabs" role="tablist" aria-label="Results view"><button role="tab" id="tabCoach" aria-selected="${state.tab === 'coach'}" aria-controls="tabPanel">Your fix</button><button role="tab" id="tabData" aria-selected="${state.tab === 'data'}" aria-controls="tabPanel">Full breakdown</button></div>`;
+    html += `<div id="tabPanel" role="tabpanel" style="display:grid;gap:16px">${state.tab === 'data' ? breakdownHTML(res) : coachHTML(res)}</div>`;
+    for (const w of res.warnings) html += `<div class="card note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg><div>${esc(w)}</div></div>`;
+    html += `<div class="card note info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><div>Guidance from a camera, not a coach. The pro numbers come from studies of adult players; they haven't been checked on kids yet.</div></div>`;
+    els.side.innerHTML = html;
 
+    els.side.querySelectorAll('[data-check]').forEach((b) => b.addEventListener('click', () => focusCheck(b.dataset.check)));
+    els.side.querySelectorAll('[data-show]').forEach((b) => b.addEventListener('click', () => { focusCheck(b.dataset.show); els.stage.scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
+    els.side.querySelectorAll('[data-next]').forEach((b) => b.addEventListener('click', () => focusCheck(b.dataset.next)));
+    for (const [id, tab] of [['tabCoach', 'coach'], ['tabData', 'data']]) {
+      const b = $(id);
+      b.addEventListener('click', () => { if (state.tab !== tab) { state.tab = tab; renderSide(); $(id).focus(); } });
+    }
+    const hs = $('handSel');
+    hs && hs.addEventListener('change', () => { state.hand = hs.value; pause(); analyzeAndShow(); });
+  }
+
+  // The kid view: one fix, one drill, one thing that's working, then the six checks.
+  function coachHTML(res) {
+    const top = res.focus[0], second = res.focus[1];
+    let html = '';
     if (top) {
       const good = top.status !== 'focus';
       html += `<div class="card fix${good ? ' good' : ''}"><div class="kicker">${good ? 'Next step' : 'Fix this first'} · ${esc(top.name)}</div>
@@ -1435,7 +1854,6 @@ footer a { color: inherit; }
         <div class="row"><button class="btn" data-show="${top.key}">Show me on the video</button>${second ? `<button class="btn ghost" data-next="${second.key}">Then: ${esc(second.name)}</button>` : ''}</div></div>`;
     }
     if (res.strength) html += `<div class="card note info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3 6.5 7 .9-5.1 4.8 1.3 7-6.2-3.5-6.2 3.5 1.3-7L2 9.4l7-.9z"/></svg><div><b>What's working:</b> ${esc(res.strength.name)} (${res.strength.score}/100). ${esc(res.strength.detail)}.</div></div>`;
-
     html += `<div class="card checks"><h3>Six checks</h3>` + res.checks.map((c) => `
       <button class="check" data-check="${c.key}">
         <span class="name">${esc(c.name)}</span><span class="val s-${c.status}">${c.score == null ? 'n/a' : c.score}</span>
@@ -1443,14 +1861,54 @@ footer a { color: inherit; }
         <span class="detail">${esc(c.detail)}</span>
         <span class="pro">${esc(c.pro)}</span>
       </button>`).join('') + `</div>`;
-    for (const w of res.warnings) html += `<div class="card note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg><div>${esc(w)}</div></div>`;
-    els.side.innerHTML = html;
+    return html;
+  }
 
-    els.side.querySelectorAll('[data-check]').forEach((b) => b.addEventListener('click', () => focusCheck(b.dataset.check)));
-    els.side.querySelectorAll('[data-show]').forEach((b) => b.addEventListener('click', () => { focusCheck(b.dataset.show); els.stage.scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
-    els.side.querySelectorAll('[data-next]').forEach((b) => b.addEventListener('click', () => focusCheck(b.dataset.next)));
-    const hs = $('handSel');
-    hs && hs.addEventListener('change', () => { state.hand = hs.value; pause(); analyzeAndShow(); });
+  // The coach view: a six-way shape of the serve, then every measurement on a beginner → pro scale.
+  const SHORT = { knees: 'Knees', toss: 'Toss', trophy: 'Trophy', reach: 'Reach', legs: 'Legs', finish: 'Finish' };
+  const STATUS_WORD = { great: 'Great', good: 'Good', focus: 'Fix', unknown: 'Skipped' };
+  function radarSVG(res) {
+    const W = 340, Hh = 270, cx = W / 2, cy = Hh / 2 + 4, R = 92, n = res.checks.length;
+    const pt = (i, k) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / n; return [cx + Math.cos(a) * R * k, cy + Math.sin(a) * R * k]; };
+    const poly = (k) => res.checks.map((_, i) => pt(i, k).map((v) => v.toFixed(1)).join(',')).join(' ');
+    let g = '';
+    for (const k of [0.25, 0.5, 0.75]) g += `<polygon points="${poly(k)}" fill="none" stroke="#e3e8ef"/>`;
+    g += `<polygon points="${poly(0.8)}" fill="rgba(16,163,107,.06)" stroke="none"/>`;
+    g += `<polygon points="${poly(1)}" fill="none" stroke="#10a36b" stroke-width="2" stroke-dasharray="5 4"/>`;
+    res.checks.forEach((_, i) => { const [x, y] = pt(i, 1); g += `<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="#e3e8ef"/>`; });
+    // Skipped checks are left out of the shape rather than drawn as zero.
+    const you = res.checks.map((c, i) => pt(i, c.score == null ? 0 : Math.max(0.04, c.score / 100)));
+    g += `<polygon points="${you.filter((_, i) => res.checks[i].score != null).map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' ')}" fill="rgba(217,242,74,.45)" stroke="#0b1726" stroke-width="2.5" stroke-linejoin="round"/>`;
+    res.checks.forEach((c, i) => {
+      if (c.score != null) g += `<circle cx="${you[i][0].toFixed(1)}" cy="${you[i][1].toFixed(1)}" r="4.5" fill="#0b1726" stroke="#fff" stroke-width="2"/>`;
+      const [x, y] = pt(i, 1.24), anchor = Math.abs(x - cx) < 8 ? 'middle' : x > cx ? 'start' : 'end';
+      const col = c.score == null ? '#8a94a3' : c.status === 'great' ? '#10a36b' : c.status === 'good' ? '#b07400' : '#e0483b';
+      g += `<text x="${x.toFixed(1)}" y="${(y - 2).toFixed(1)}" text-anchor="${anchor}" font-size="12.5" font-weight="700" fill="#33445a">${SHORT[c.key] || esc(c.name)}</text>`;
+      g += `<text x="${x.toFixed(1)}" y="${(y + 13).toFixed(1)}" text-anchor="${anchor}" font-size="13" font-weight="800" fill="${col}">${c.score == null ? 'n/a' : c.score}</text>`;
+    });
+    return `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Shape of your serve across six checks compared with a pro">${g}</svg>`;
+  }
+  function gaugeHTML(gv) {
+    const lo0 = Math.min(gv.bad, gv.good), hi0 = Math.max(gv.bad, gv.good), span = hi0 - lo0;
+    let lo = lo0 - span * 0.45, hi = hi0 + span * 0.45;
+    if (gv.pro != null) { lo = Math.min(lo, gv.pro - span * 0.1); hi = Math.max(hi, gv.pro + span * 0.1); }
+    const rev = !!gv.lowerIsBetter;                       // draw "better" on the right, always
+    const pos = (v) => { const k = (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo); return (rev ? 1 - k : k) * 100; };
+    const a = pos(gv.bad), b = pos(gv.good);
+    const fmt = (v) => gv.unit === '×' ? `${v.toFixed(2)}×` : gv.unit === '%' ? `${gv.signed && v > 0 ? '+' : ''}${Math.round(v)}%` : `${Math.round(v)}°`;
+    const off = gv.value < lo || gv.value > hi;
+    return `<div class="gauge"><div class="gl"><span>${esc(gv.label)}</span><b>${fmt(gv.value)}${off ? (((gv.value > hi) !== rev) ? ' ›' : ' ‹') : ''}</b></div>
+      <div class="gb${rev ? ' rev' : ''}"><span class="z z1" style="left:0;width:${a}%"></span><span class="z z2" style="left:${a}%;width:${b - a}%"></span><span class="z z3" style="left:${b}%;right:0"></span>
+      ${gv.pro != null ? `<span class="pro" data-l="PRO ${fmt(gv.pro)}" style="left:${pos(gv.pro)}%"></span>` : ''}<span class="you" style="left:${pos(gv.value)}%"></span></div>
+      <div class="ends"><span>Starting out</span><span>${gv.pro != null ? '' : `Target ${fmt(gv.good)}+`}</span><span>Pro level</span></div></div>`;
+  }
+  function breakdownHTML(res) {
+    let html = `<div class="card radar-card"><div class="card-h"><h3>Serve shape</h3></div>${radarSVG(res)}<div class="radar-key"><span><i style="border-color:#0b1726"></i>You</span><span><i style="border-color:#10a36b;border-top-style:dashed"></i>Pro level (100)</span></div></div>`;
+    html += `<div class="card">` + res.checks.map((c) => `<section class="gcheck">
+      <header><b>${esc(c.name)}</b><span class="lvl s-${c.status}">${STATUS_WORD[c.status]}</span><span class="grow"></span><span class="val s-${c.status}">${c.score == null ? 'n/a' : `${c.score}<small style="color:var(--muted);font-weight:600">/100</small>`}</span></header>
+      ${c.gauges && c.gauges.length ? c.gauges.map(gaugeHTML).join('') : `<div class="skip">${esc(c.detail)}</div>`}
+    </section>`).join('') + `</div>`;
+    return html;
   }
 
   function focusCheck(key) {
@@ -1465,6 +1923,8 @@ footer a { color: inherit; }
   function clearResults() {
     els.side.innerHTML = `<div class="card note info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><div>Results will show up here.</div></div>`;
     els.marks.innerHTML = ''; els.strip.innerHTML = ''; els.serveSpan.style.width = '0';
+    els.graphCard.hidden = true; els.pip.hidden = true; state.tel = null;
+    for (const e of [els.hudHand, els.hudElbow, els.hudKnee]) e.textContent = '–';
     ctx.clearRect(0, 0, els.cv.width, els.cv.height);
   }
 
@@ -1507,7 +1967,14 @@ footer a { color: inherit; }
   /* ------------------------------------------------------------ key-frame strip */
   async function renderStrip() {
     const res = state.res, v = els.video;
-    els.strip.innerHTML = res.phases.map((p) => `<button class="kf" data-k="${p.key}" data-t="${p.t}" aria-label="Jump to ${p.label}"><canvas width="240" height="180"></canvas><span>${p.label}</span></button>`).join('');
+    const m = res.metrics, ck = Object.fromEntries(res.checks.map((c) => [c.key, c]));
+    const cap = {
+      toss: `${Math.round(m.tossElbow)}°`,
+      trophy: ck.knees.score != null ? `Knee ${Math.round(m.kneeAngle)}°` : `Tilt ${Math.round(m.shoulderTilt)}°`,
+      contact: ck.reach.score != null ? `${m.impactHeight.toFixed(2)}×` : '',
+      finish: ck.finish.score != null ? (m.finishDrop >= 0 ? 'Low' : 'High') : '',
+    };
+    els.strip.innerHTML = res.phases.map((p) => `<button class="kf" data-k="${p.key}" data-t="${p.t}" aria-label="Jump to ${p.label}"><canvas width="240" height="180"></canvas><span>${p.label}</span>${cap[p.key] ? `<small>${cap[p.key]}</small>` : ''}</button>`).join('');
     els.strip.querySelectorAll('.kf').forEach((b) => b.addEventListener('click', () => { pause(); seek(parseFloat(b.dataset.t)); }));
     // Grab each key frame with a hidden copy of the video so the main player isn't disturbed.
     const tmp = document.createElement('video');
@@ -1545,6 +2012,216 @@ footer a { color: inherit; }
     tmp.removeAttribute('src'); tmp.load(); tmp.remove();
   }
 
+  /* ------------------------------------------------------------ motion graph
+     Two stacked panels, like a broadcast telemetry trace: heights (racket hand, toss
+     hand, hips, in body heights) on top, angles (front knee, racket elbow) below.
+     The traces are drawn once to an offscreen canvas; each frame only copies it and
+     draws the playhead, so it stays cheap on slow phones. */
+  const GC = { bg: '#0b1726', grid: 'rgba(255,255,255,0.08)', text: '#a9b6c7', hand: '#d9f24a', toss: '#5fd4ff', hip: '#ffffff', knee: '#ff9f5a', elbow: '#d9f24a', pro: '#3ddc97' };
+  const graph = { layer: null, w: 0, h: 0, x0: 0, x1: 0, top: null, bot: null };
+  function interp(arr, t) {
+    const T = state.tel.t, n = T.length;
+    if (!n) return null;
+    if (t <= T[0]) return arr[0];
+    if (t >= T[n - 1]) return arr[n - 1];
+    let lo = 0, hi = n - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (T[m] <= t) lo = m; else hi = m; }
+    const a = arr[lo], b = arr[hi];
+    if (a == null || b == null) return null;
+    return a + (b - a) * ((t - T[lo]) / ((T[hi] - T[lo]) || 1));
+  }
+  function renderGraph() {
+    const tel = state.tel;
+    if (!tel || tel.t.length < 3) { els.graphCard.hidden = true; return; }
+    els.graphCard.hidden = false;
+    const r = els.graph.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.max(280, r.width), h = Math.max(180, r.height);
+    els.graphCv.width = Math.round(w * dpr); els.graphCv.height = Math.round(h * dpr);
+    const layer = document.createElement('canvas');
+    layer.width = els.graphCv.width; layer.height = els.graphCv.height;
+    const g = layer.getContext('2d');
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const padL = 44, padR = 12, padT = 22, gap = 18;
+    const x0 = padL, x1 = w - padR, plotH = h - padT - 18 - gap;
+    const top = { y0: padT, y1: padT + plotH * 0.58 }, bot = { y0: top.y1 + gap, y1: h - 18 };
+    const legsOk = tel.knee.some((v) => v != null);
+    const maxH = Math.max(1.8, ...tel.hand, ...tel.toss) + 0.05;
+    top.lo = 0.3; top.hi = maxH;
+    const angs = tel.elbow.concat(tel.knee).filter((v) => v != null);
+    bot.lo = Math.min(60, Math.floor((Math.min(...angs) - 8) / 10) * 10); bot.hi = 188;
+    Object.assign(graph, { layer, w, h, x0, x1, top, bot, dpr });
+    const X = (t) => x0 + ((t - tel.t0) / (tel.t1 - tel.t0)) * (x1 - x0);
+    const Y = (p, v) => p.y1 - ((v - p.lo) / (p.hi - p.lo)) * (p.y1 - p.y0);
+    graph.X = X; graph.Y = Y;
+
+    g.fillStyle = GC.bg;
+    if (g.roundRect) { g.beginPath(); g.roundRect(0, 0, w, h, 12); g.fill(); } else g.fillRect(0, 0, w, h);
+    g.font = '600 10.5px system-ui, -apple-system, "Segoe UI", sans-serif';
+    // phase bands + lines
+    const ph = state.res.phases;
+    const labels = [];
+    ph.forEach((p, i) => {
+      if (p.key === 'ready') return;
+      const x = X(p.t);
+      if (i % 2 === 0 && ph[i + 1]) { g.fillStyle = 'rgba(255,255,255,0.025)'; g.fillRect(x, top.y0, X(ph[i + 1].t) - x, bot.y1 - top.y0); }
+      g.strokeStyle = p.key === 'contact' ? 'rgba(217,242,74,0.55)' : 'rgba(255,255,255,0.18)'; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(x, top.y0 - 4); g.lineTo(x, bot.y1); g.stroke();
+      labels.push({ p, x, w: g.measureText(p.label.toUpperCase()).width + 8 });
+    });
+    // Close phases (trophy and drop are often a few frames apart): nudge labels apart, keep them inside.
+    for (let i = 1; i < labels.length; i++) labels[i].x = Math.max(labels[i].x, labels[i - 1].x + (labels[i - 1].w + labels[i].w) / 2);
+    for (let i = labels.length - 1; i >= 0; i--) {
+      const lim = i === labels.length - 1 ? x1 - labels[i].w / 2 : labels[i + 1].x - (labels[i + 1].w + labels[i].w) / 2;
+      labels[i].x = Math.max(x0 + labels[i].w / 2, Math.min(labels[i].x, lim));
+    }
+    g.textAlign = 'center';
+    for (const l of labels) { g.fillStyle = l.p.key === 'contact' ? GC.hand : GC.text; g.fillText(l.p.label.toUpperCase(), l.x, 13); }
+    // grids + axis labels
+    g.textAlign = 'right';
+    for (const v of [0.5, 1, 1.5]) if (v > top.lo && v < top.hi) {
+      g.strokeStyle = GC.grid; g.beginPath(); g.moveTo(x0, Y(top, v)); g.lineTo(x1, Y(top, v)); g.stroke();
+      g.fillStyle = GC.text; g.fillText(`${v.toFixed(1)}×`, x0 - 6, Y(top, v) + 3.5);
+    }
+    for (const v of [90, 135, 180]) {
+      g.strokeStyle = GC.grid; g.beginPath(); g.moveTo(x0, Y(bot, v)); g.lineTo(x1, Y(bot, v)); g.stroke();
+      g.fillStyle = GC.text; g.fillText(`${v}°`, x0 - 6, Y(bot, v) + 3.5);
+    }
+    g.save(); g.translate(11, (top.y0 + top.y1) / 2); g.rotate(-Math.PI / 2); g.textAlign = 'center'; g.fillText('HEIGHT', 0, 0); g.restore();
+    g.save(); g.translate(11, (bot.y0 + bot.y1) / 2); g.rotate(-Math.PI / 2); g.textAlign = 'center'; g.fillText('ANGLE', 0, 0); g.restore();
+    // pro references
+    const ref = (p, v, label) => {
+      g.setLineDash([5, 4]); g.strokeStyle = GC.pro; g.globalAlpha = 0.7; g.lineWidth = 1.2;
+      g.beginPath(); g.moveTo(x0, Y(p, v)); g.lineTo(x1, Y(p, v)); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+      g.fillStyle = GC.pro; g.textAlign = 'left'; g.fillText(label, x0 + 4, Y(p, v) - 4);
+    };
+    const ck = Object.fromEntries(state.res.checks.map((c) => [c.key, c]));
+    if (ck.reach.score != null) ref(top, 1.5, 'PRO CONTACT 1.5×');
+    if (legsOk) ref(bot, 115, 'PRO KNEE AT TROPHY 115°');
+    // traces
+    const line = (p, arr, col, wdt, dash) => {
+      g.strokeStyle = col; g.lineWidth = wdt; g.setLineDash(dash || []); g.lineJoin = 'round'; g.beginPath();
+      let pen = false;
+      arr.forEach((v, i) => { if (v == null) { pen = false; return; } const x = X(tel.t[i]), y = Y(p, v); if (pen) g.lineTo(x, y); else { g.moveTo(x, y); pen = true; } });
+      g.stroke(); g.setLineDash([]);
+    };
+    line(top, tel.hip, GC.hip, 2, [2, 3]);
+    line(top, tel.toss, GC.toss, 2.2);
+    line(top, tel.hand, GC.hand, 3);
+    if (legsOk) line(bot, tel.knee, GC.knee, 2.6);
+    line(bot, tel.elbow, GC.elbow, 2, [6, 4]);
+    // contact marker: the estimated ball height
+    if (ck.reach.score != null) {
+      const tc = state.res.phases.find((p) => p.key === 'contact').t, y = Y(top, state.res.metrics.impactHeight);
+      g.fillStyle = GC.hand; g.beginPath(); g.arc(X(tc), y, 5, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = GC.bg; g.lineWidth = 2; g.stroke();
+      g.fillStyle = '#fff'; g.textAlign = X(tc) > x1 - 90 ? 'right' : 'left'; g.font = '800 11px system-ui, -apple-system, "Segoe UI", sans-serif';
+      g.fillText(`BALL ${state.res.metrics.impactHeight.toFixed(2)}×`, X(tc) + (g.textAlign === 'left' ? 9 : -9), y - 7);
+    }
+    renderRhythm();
+    drawGraph(els.video.currentTime || 0);
+  }
+  function drawGraph(t) {
+    if (!graph.layer || !state.tel || els.graphCard.hidden) return;
+    const c = els.graphCv.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, els.graphCv.width, els.graphCv.height);
+    c.drawImage(graph.layer, 0, 0);
+    c.setTransform(graph.dpr, 0, 0, graph.dpr, 0, 0);
+    const tel = state.tel, tt = Math.max(tel.t0, Math.min(tel.t1, t)), x = graph.X(tt);
+    c.strokeStyle = 'rgba(255,255,255,0.85)'; c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(x, graph.top.y0 - 4); c.lineTo(x, graph.bot.y1); c.stroke();
+    const dot = (p, arr, col) => { const v = interp(arr, tt); if (v == null) return; c.fillStyle = col; c.strokeStyle = GC.bg; c.lineWidth = 2; c.beginPath(); c.arc(x, graph.Y(p, v), 4.5, 0, Math.PI * 2); c.fill(); c.stroke(); };
+    dot(graph.top, tel.hand, GC.hand); dot(graph.top, tel.toss, GC.toss); dot(graph.top, tel.hip, GC.hip);
+    dot(graph.bot, tel.knee, GC.knee); dot(graph.bot, tel.elbow, GC.elbow);
+  }
+  function graphSeek(clientX) {
+    if (!state.tel) return;
+    const r = els.graph.getBoundingClientRect(), k = (clientX - r.left - graph.x0) / (graph.x1 - graph.x0);
+    seek(state.tel.t0 + Math.max(0, Math.min(1, k)) * (state.tel.t1 - state.tel.t0));
+  }
+  let gDrag = false;
+  els.graph.addEventListener('pointerdown', (e) => { if (!state.res) return; gDrag = true; pause(); els.graph.setPointerCapture(e.pointerId); graphSeek(e.clientX); });
+  els.graph.addEventListener('pointermove', (e) => { if (gDrag) graphSeek(e.clientX); });
+  els.graph.addEventListener('pointerup', () => { gDrag = false; });
+  window.addEventListener('resize', () => { if (state.res && state.res.ok) renderGraph(); });
+
+  // Rhythm: how long each part took, next to the model serve's timing.
+  function renderRhythm() {
+    const you = state.res.tempo, mod = modelServe() && modelServe().res.tempo;
+    if (!you) { els.rhythm.innerHTML = ''; return; }
+    const tot = (x) => x.toss + x.swing + x.finish, max = Math.max(tot(you), mod ? tot(mod) : 0) || 1;
+    const bar = (x) => `<div class="rbar" style="width:${(tot(x) / max) * 100}%">${[['r1', x.toss], ['r2', x.swing], ['r3', x.finish]].map(([c, v]) => `<span class="${c}" style="width:${(v / tot(x)) * 100}%" title="${v.toFixed(2)} s">${v / max >= 0.16 ? `${v.toFixed(2)} s` : ''}</span>`).join('')}</div>`;
+    els.rhythm.innerHTML = `<h4>Rhythm</h4>
+      <div class="rrow"><span>Your serve</span>${bar(you)}</div>
+      ${mod ? `<div class="rrow"><span>Model serve</span>${bar(mod)}</div>` : ''}
+      <p><span style="color:#3aa6d8;font-weight:800">■</span> Toss to trophy &nbsp; <span style="color:#0b1726;font-weight:800">■</span> Trophy to contact (the swing) &nbsp; <span style="color:#7a8aa0;font-weight:800">■</span> Contact to finish. Your swing took ${you.swing.toFixed(2)} s.</p>`;
+  }
+
+  /* ------------------------------------------------------------ live stats on the video */
+  function paintLive(t) {
+    const tel = state.tel;
+    if (tel) {
+      const hand = interp(tel.hand, t), elbow = interp(tel.elbow, t), knee = interp(tel.knee, t), toss = interp(tel.toss, t), hip = interp(tel.hip, t);
+      const f2 = (v) => (v == null ? '–' : v.toFixed(2)), f0 = (v) => (v == null ? '–' : Math.round(v));
+      els.hudHand.innerHTML = `${f2(hand)}<i>× height</i>`;
+      els.hudElbow.innerHTML = `${f0(elbow)}<i>°</i>`;
+      els.hudKnee.innerHTML = knee == null ? `n/a<i>feet hidden</i>` : `${f0(knee)}<i>°</i>`;
+      els.readout.innerHTML = [
+        ['Racket hand', GC.hand, `${f2(hand)}×`], ['Toss hand', GC.toss, `${f2(toss)}×`], ['Hips', '#8a94a3', `${f2(hip)}×`],
+        ['Front knee', GC.knee, knee == null ? 'n/a' : `${f0(knee)}°`], ['Racket elbow', '#9bb000', `${f0(elbow)}°`],
+      ].map(([n, c, v]) => `<span><i style="background:${c}"></i>${n} <b>${v}</b></span>`).join('');
+      drawGraph(t);
+    }
+    paintModel(t);
+  }
+
+  /* ------------------------------------------------------------ model serve inset
+     The research-based advanced sample (engine makeSample), played in step with the
+     player: each of its phases lines up with the same phase in the player's clip, so
+     the trophy shows next to the trophy and contact next to contact, whatever the speed. */
+  let model = null;
+  function modelServe() {
+    if (model) return model;
+    try {
+      const smp = FS.makeSample('advanced');
+      const res = FS.analyze(smp.frames, { hand: 'right' });
+      if (res.ok) model = { smp, res, ph: Object.fromEntries(res.phases.map((p) => [p.key, p.t])) };
+    } catch (e) { model = null; }
+    return model;
+  }
+  function modelTime(t) {
+    const m = modelServe(), keys = ['ready', 'toss', 'trophy', 'drop', 'contact', 'finish'];
+    const you = phaseMap(), a = keys.map((k) => you[k]), b = keys.map((k) => m.ph[k]);
+    const slow = state.res.slowMotion || 1;
+    if (t <= a[0]) return b[0] - (a[0] - t) / slow;
+    for (let i = 1; i < keys.length; i++) if (t <= a[i]) return b[i - 1] + ((t - a[i - 1]) / ((a[i] - a[i - 1]) || 1)) * (b[i] - b[i - 1]);
+    return b[5] + (t - a[5]) / slow;
+  }
+  function paintModel(t) {
+    const on = state.show.pro && state.res && state.res.ok && modelServe() && DRAW;
+    els.pip.hidden = !on;
+    if (!on) return;
+    const cv = els.pipCv, r = els.pip.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = Math.round(r.width * dpr), Hh = Math.round(r.height * dpr);
+    if (cv.width !== W || cv.height !== Hh) { cv.width = W; cv.height = Hh; }
+    const c = cv.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, Hh);
+    const m = model, fr = m.smp.frames, mt = Math.max(fr[0].t, Math.min(fr[fr.length - 1].t, modelTime(t)));
+    const i = Math.min(fr.length - 1, Math.max(0, Math.round(mt / (fr[1].t - fr[0].t))));
+    const f = fr[i];
+    // fit: the body (1 body height) takes half the inset's height, feet near the bottom
+    const s = (Hh * 0.54) / m.res.H, groundPx = Hh * 0.94;
+    const midX = (fr[0].lm[27].x + fr[fr.length - 1].lm[27].x) / 2;
+    const v = { x: W * 0.5 - midX * s, y: groundPx - m.res.groundY * s, s };
+    c.save();
+    if ((state.res.facing || 1) !== (m.res.facing || 1)) { c.translate(W, 0); c.scale(-1, 1); }
+    c.strokeStyle = 'rgba(255,255,255,0.25)'; c.lineWidth = Math.max(1, dpr);
+    c.beginPath(); c.moveTo(0, groundPx + 2 * dpr); c.lineTo(W, groundPx + 2 * dpr); c.stroke();
+    DRAW.body(c, v, f, { hand: 'right', racket: f.racket, groundPx, bodyScale: m.res.H });
+    if (f.ball) DRAW.ball(c, v, f.ball, s * m.res.H);
+    c.restore();
+  }
+
   /* ------------------------------------------------------------ playback */
   function seek(t) {
     if (!Number.isFinite(t)) return;
@@ -1574,7 +2251,7 @@ footer a { color: inherit; }
     state.speed = parseFloat(b.dataset.v); els.video.playbackRate = state.speed;
     els.speed.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
   });
-  for (const [btn, key] of [[els.tSkel, 'skeleton'], [els.tAng, 'angles'], [els.tPath, 'path']]) {
+  for (const [btn, key] of [[els.tSkel, 'skeleton'], [els.tAng, 'angles'], [els.tPath, 'path'], [els.tPro, 'pro']]) {
     btn.addEventListener('click', () => { state.show[key] = !state.show[key]; btn.setAttribute('aria-pressed', String(state.show[key])); paint(); });
   }
   document.addEventListener('keydown', (e) => {
@@ -1594,6 +2271,7 @@ footer a { color: inherit; }
     els.time.textContent = `${t.toFixed(2)} s`;
     if (!state.res || !state.res.ok) return;
     OV.draw(ctx, state.box, { w: v.videoWidth || 16, h: v.videoHeight || 9 }, state.res, t, state.show);
+    paintLive(t);
     const p = OV.phaseAt(state.res, t);
     if (p.key !== state.lastPhase) {
       els.phaseTag.textContent = p.label;

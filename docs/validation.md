@@ -41,3 +41,22 @@ Calibrate on side-on clips (free-license Pexels clips and private YouTube tests)
 - **Toss arm** is measured at the trophy pose again, because a toss arm that has already dropped by then is a real beginner habit. It is measured at the top of the toss only when the hand is still rising at the trophy frame.
 - **Knee bend** can still be earned from hip drop alone, which helps front-view clips where the knee angle looks straight. The hip-drop range for that route is now stricter (3% → 10% of height), which keeps beginners from scoring well on it.
 - **Slow motion** is detected and the time windows stretch to match.
+
+## Re-run after the PR 2 engine changes (2026-12-22)
+
+Same 495 clips, landmarks extracted again with MediaPipe 0.10.32. `tools/thetis_summary.js` now leaves skipped checks out instead of counting them as 0, and adds a per-player AUC (each player's mean score) with a bootstrap 95% interval over players. The per-clip AUC treats ~9 clips from one player as independent, so it overstates certainty.
+
+| | v0.3 (Dec 9 engine) | After PR 2 | After PR 2 + toss rule fix |
+|---|---|---|---|
+| Clips analysed | 474 | 409 | 436 |
+| Overall, beginners vs experts | 54 vs 71 | 56 vs 70 | 54 vs 70 |
+| Gap | 17.6 | 13.7 | 15.3 |
+| AUC per player [95% CI] | 0.85 [0.74, 0.94] | 0.82 [0.69, 0.92] | 0.83 [0.71, 0.92] |
+
+Per check, after the fix (AUC per player [95% CI]): knee bend 0.82 [0.71, 0.92], reach 0.78 [0.65, 0.89], toss arm 0.73 [0.58, 0.85], leg drive 0.69 [0.55, 0.82], trophy 0.54 [0.39, 0.69], follow-through 0.43 [0.28, 0.59].
+
+**What PR 2 changed on THETIS, and why**
+- **The serve check turned away 46 real beginner serves** because it required the toss hand to reach shoulder height. Many THETIS beginners release a low toss around chest height. The rule now asks for the middle of the chest; the speed and racket-hand rules still reject non-serves (all engine tests pass). 27 clips came back; 59 are still refused (24 where the swing can't be found at all, 13 with a racket hand too slow or blurred at 18 fps to count as a swing).
+- **Reach is now skipped on 73 expert clips** where MediaPipe can't see the racket hand at contact (18 fps motion blur). Before PR 2 the reach score on those clips came from a guessed wrist position. This is the honest behaviour, but it removes experts' best check from their overall score, which is most of why the gap shrank.
+
+**Pass criteria:** experts ≥ 20 points above beginners: **no (15 points)**. Knee, reach and leg drive each separate the groups: **yes**, though leg drive's interval comes close to 0.5. Trophy and follow-through still don't separate the groups on this front-on, 18 fps footage, for the reasons above. They should get less weight in the overall score until side-on clips show whether they work there (review item 35).

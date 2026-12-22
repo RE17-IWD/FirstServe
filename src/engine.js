@@ -263,14 +263,17 @@
     }
     // Is this actually a serve? Without this, standing still, waving, stretching or a forehand
     // would still get a score and tips. A serve needs all of:
-    //  - the toss hand lifted to at least shoulder height before contact,
+    //  - the toss hand lifted to at least the middle of the chest before contact (beginners
+    //    often release a low toss around chest height; on THETIS a shoulder-height rule turned
+    //    away 46 real beginner serves, and the speed and racket-hand rules still reject
+    //    non-serves),
     //  - the racket hand above the head before or around contact,
     //  - a fast racket hand (a real swing, not a slow reach),
     //  - the racket hand coming back down after contact (unless the clip ends first).
     const NOT_SERVE = { ok: false, reason: 'no-serve', message: "We couldn't find a serve in this clip. Film one full serve, from the toss to the follow-through, with the whole body in the picture." };
     const near = (lo, hi, fn) => { for (let i = Math.max(0, lo); i <= Math.min(n - 1, hi); i++) if (fn(i)) return true; return false; };
     const sc = {};
-    sc.tossUp = near(contact - idx(1.5), contact, (i) => P(i, S.tWr).y < P(i, S.tSh).y);
+    sc.tossUp = near(contact - idx(1.5), contact, (i) => P(i, S.tWr).y < P(i, S.tSh).y + 0.5 * (hipY(i) - P(i, S.tSh).y));
     // Motion blur often hides the racket hand at contact. When the model never saw it there,
     // we can't check its height, so we don't hold that against the clip (reach is skipped below).
     const seenWr = (i) => { const f = rawFrames[i]; return !!(f && f.lm && f.lm[S.hWr] && (f.lm[S.hWr].v ?? 1) >= 0.5); };
@@ -423,6 +426,21 @@
       },
     ].map((c) => ({ ...c, status: c.score >= 80 ? 'great' : c.score >= 55 ? 'good' : 'focus' }));
 
+    // ---- benchmark gauges: the measurements behind each score, on the same beginner → pro
+    // scale the score uses (the ramp ends). `pro` is the published pro average where the
+    // research gives one (Jacquier-Bret & Gorce 2024); otherwise the "great" end is the target.
+    // `lowerIsBetter` gauges (a straighter knee is worse) run right to left.
+    const G = (label, value, bad, good, unit, extra = {}) => ({ label, value: +(+value).toFixed(unit === '×' ? 2 : 1), bad, good, unit, pro: null, ...extra });
+    const GAUGES = {
+      knees: [G('Front knee angle', m.kneeAngle, 165, 125, '°', { pro: 115, lowerIsBetter: true }), G('Hip drop', 100 * m.hipDrop, 2, 7, '%')],
+      toss: [G('Toss arm straightness', m.tossElbow, 125, 160, '°'), G('Toss arm from vertical', m.tossLean, 55, 20, '°', { lowerIsBetter: true })],
+      trophy: [G('Shoulder tilt', m.shoulderTilt, 5, 22, '°', { pro: 25 }), G('Elbow height vs shoulder', 100 * m.trophyElbowHeight, -14, -1, '%', { signed: true })],
+      reach: [G('Contact height', m.impactHeight, 1.22, 1.45, '×', { pro: 1.5 }), G('Arm at contact', m.contactElbow, 120, 150, '°', { pro: 150 })],
+      legs: [G('Hip rise', 100 * m.legDrive, 3, 14, '%')],
+      finish: [G('Hand below hips', 100 * m.finishDrop, -32, 2, '%')],
+    };
+    for (const c of checks) c.gauges = GAUGES[c.key] || [];
+
     // ---- can we see the legs? Phone clips often cut off the feet. A knee or ankle the model
     // can't see gets guessed, and the guess is usually a straight leg, so the knee and leg
     // checks would blame the player for the camera. Count serve frames where every knee and
@@ -440,12 +458,14 @@
       for (const c of checks) if (c.key === 'knees' || c.key === 'legs') {
         c.status = 'unknown'; c.measured = c.score; c.score = null;
         c.detail = 'Your feet were out of the picture, so this one was skipped';
+        c.gauges = [];
       }
     }
     if (contactHidden) {
       for (const c of checks) if (c.key === 'reach') {
         c.status = 'unknown'; c.measured = c.score; c.score = null;
         c.detail = "Your racket hand was a blur at contact, so this one was skipped";
+        c.gauges = [];
       }
     }
     const scored = checks.filter((c) => c.score != null);
@@ -463,8 +483,16 @@
     if (view.key === 'front') warnings.push('This looks like it was filmed from the front or behind. Knee bend, reach and leg drive are most accurate when the camera films from the side.');
     if (dt * slow > 1 / 20) warnings.push('The video has a low frame rate, so fast moments like contact may be missed.');
 
+    // ---- rhythm: time between the key moments, in real-time seconds (slow motion undone)
+    const tAt = (k) => phases.find((p) => p.key === k).t;
+    const tempo = {
+      toss: +((tAt('trophy') - tAt('toss')) / slow).toFixed(2),     // toss → trophy (the load)
+      swing: +((tAt('contact') - tAt('trophy')) / slow).toFixed(2),  // trophy → contact (the swing)
+      finish: +((tAt('finish') - tAt('contact')) / slow).toFixed(2), // contact → finish
+    };
+
     return {
-      ok: true, hand, facing, view, peakSpeed: +(Math.max(...(hand === 'left' ? spL : spR)) / slow).toFixed(2), slowMotion: slow > 1 ? +slow.toFixed(1) : 1, swaps: repaired.swaps, H, groundY, frames, phases, metrics: m, checks, overall,
+      ok: true, hand, facing, tempo, view, peakSpeed: +(Math.max(...(hand === 'left' ? spL : spR)) / slow).toFixed(2), slowMotion: slow > 1 ? +slow.toFixed(1) : 1, swaps: repaired.swaps, H, groundY, frames, phases, metrics: m, checks, overall,
       focus: focusList.slice(0, 2),
       strength: sorted[sorted.length - 1].score >= 55 ? sorted[sorted.length - 1] : null,
       warnings,
@@ -604,7 +632,34 @@
     return { kind: 'sample', key, label: s.label, aspect: ASPECT, frames, duration: dur, bodyScale: S, ground };
   }
 
-  const api = { L, analyze, prepare, makeSample, SAMPLES, angle3, fromVertical, mid, ASPECT, SEG };
+  /* ======================================================================
+     Telemetry: per-frame traces of the serve for the motion graph.
+     Heights are above the court in body heights (1.0 = the player's standing
+     height). Angles are inside angles in degrees (180 = straight). Covers just
+     before the ready position to just after the finish.
+     ====================================================================== */
+  function telemetry(res) {
+    if (!res || !res.ok) return null;
+    const S = sideMap(res.hand), H = res.H, gy = res.groundY;
+    const ph = Object.fromEntries(res.phases.map((p) => [p.key, p.t]));
+    const t0 = ph.ready - 0.25, t1 = ph.finish + 0.35;
+    const legs = res.checks.find((c) => c.key === 'knees');
+    const legsOk = !(legs && legs.score == null && /feet/.test(legs.detail));
+    const out = { t: [], hand: [], toss: [], hip: [], knee: [], elbow: [], t0, t1 };
+    for (const f of res.frames) {
+      if (f.t < t0 || f.t > t1) continue;
+      const lm = f.lm, h = (y) => +((gy - y) / H).toFixed(3);
+      out.t.push(f.t);
+      out.hand.push(h(lm[S.hWr].y));
+      out.toss.push(h(lm[S.tWr].y));
+      out.hip.push(h(mid(lm[L.lHip], lm[L.rHip]).y));
+      out.knee.push(legsOk ? Math.round(angle3(lm[S.fHip], lm[S.fKn], lm[S.fAn])) : null);
+      out.elbow.push(Math.round(angle3(lm[S.hSh], lm[S.hEl], lm[S.hWr])));
+    }
+    return out;
+  }
+
+  const api = { L, analyze, telemetry, sideMap, prepare, makeSample, SAMPLES, angle3, fromVertical, mid, ASPECT, SEG };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FirstServe = api;
 })(typeof window !== 'undefined' ? window : globalThis);
