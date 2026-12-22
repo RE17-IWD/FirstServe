@@ -37,12 +37,12 @@ Build: `npm run build`. Test: `npm test` (Node built-in runner, no installs). Ru
 - **Checks** (0–100, linear ramps). Cutoffs come from the Jacquier-Bret & Gorce 2024 meta-analysis:
   - Knee bend: front knee inside angle 165° → 125° (pros ~115°), plus hip drop.
   - Toss arm: straight arm (125° → 160°), close to vertical.
-  - Trophy pose: elbow at shoulder height; shoulder tilt 5° → 22° (pros ~25°).
-  - Reach: estimated ball contact height 1.22 → 1.45 × H (pros ~1.5×); elbow 120° → 150°.
-  - Leg drive: hip rise 3% → 14% of H.
+  - Trophy pose: elbow in line with the tilted shoulders (−18% → −11% of H below the shoulder); shoulder tilt 5° → 22° (pros ~25°).
+  - Reach: estimated ball contact height 1.22 → 1.45 × H (pros ~1.5×); elbow 110° → 140° (elite 10 year olds average about 137°).
+  - Leg drive: hip rise 3% → 11% of H (our estimate for kids).
   - Follow-through: racket hand finishes at or below the hips.
-- **Feedback:** up to two fixes, ordered toss → trophy → knees → reach → legs → finish.
-- **Samples** (synthetic, posed from published kinematics): advanced 98, intermediate 63, beginner 24.
+- **Feedback:** up to two fixes, ordered toss → knees → reach → trophy → legs → finish. Trophy and finish count half in the overall score. Evidence for every cutoff, tip and drill: `docs/coaching-evidence.md`. Update it when you change one.
+- **Samples** (synthetic, posed from published kinematics): advanced 100, intermediate 76, beginner 31.
 
 ## Your tasks, in order
 1. **Set up the repo.**
