@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0b1726">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23d9f24a'/%3E%3Cpath d='M5 9c6 3 6 11 0 14M27 9c-6 3-6 11 0 14' stroke='%23fff' stroke-width='2.4' fill='none'/%3E%3C/svg%3E">
 <!-- No third-party requests: no web fonts, CDNs or analytics. build.js fills in the script hashes. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-rvygz0kmLlbtzZhk0YZ6RUmYmyUOXM7dzmOiqX5UoB4=' 'sha256-1aWFCvVw79hKMqjxci4ZgIyhgmW71p6BzVit4n2JwSs=' 'sha256-vVf7oOZgw9w6KyJC2LWTNluQaBU/LjsAEQZDwKBDNKE=' 'sha256-uMGQ8bf/tacb6cYwniAEORFvKEQX7nrCFqCarkHZCko=' 'sha256-DzecsxIL5DHjhh9AZ5Hp9EZUm2EspWEml6PK1EtvYMs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-zjK8kAvMqip15k/HMegGYRYef79ELZAgRpAqQ4PYEtI=' 'sha256-1aWFCvVw79hKMqjxci4ZgIyhgmW71p6BzVit4n2JwSs=' 'sha256-vVf7oOZgw9w6KyJC2LWTNluQaBU/LjsAEQZDwKBDNKE=' 'sha256-uMGQ8bf/tacb6cYwniAEORFvKEQX7nrCFqCarkHZCko=' 'sha256-DzecsxIL5DHjhh9AZ5Hp9EZUm2EspWEml6PK1EtvYMs='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self' blob:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <style>
 :root {
@@ -684,14 +684,17 @@ footer a { color: inherit; }
     }
     // Is this actually a serve? Without this, standing still, waving, stretching or a forehand
     // would still get a score and tips. A serve needs all of:
-    //  - the toss hand lifted to at least shoulder height before contact,
+    //  - the toss hand lifted to at least the middle of the chest before contact (beginners
+    //    often release a low toss around chest height; on THETIS a shoulder-height rule turned
+    //    away 46 real beginner serves, and the speed and racket-hand rules still reject
+    //    non-serves),
     //  - the racket hand above the head before or around contact,
     //  - a fast racket hand (a real swing, not a slow reach),
     //  - the racket hand coming back down after contact (unless the clip ends first).
     const NOT_SERVE = { ok: false, reason: 'no-serve', message: "We couldn't find a serve in this clip. Film one full serve, from the toss to the follow-through, with the whole body in the picture." };
     const near = (lo, hi, fn) => { for (let i = Math.max(0, lo); i <= Math.min(n - 1, hi); i++) if (fn(i)) return true; return false; };
     const sc = {};
-    sc.tossUp = near(contact - idx(1.5), contact, (i) => P(i, S.tWr).y < P(i, S.tSh).y);
+    sc.tossUp = near(contact - idx(1.5), contact, (i) => P(i, S.tWr).y < P(i, S.tSh).y + 0.5 * (hipY(i) - P(i, S.tSh).y));
     // Motion blur often hides the racket hand at contact. When the model never saw it there,
     // we can't check its height, so we don't hold that against the clip (reach is skipped below).
     const seenWr = (i) => { const f = rawFrames[i]; return !!(f && f.lm && f.lm[S.hWr] && (f.lm[S.hWr].v ?? 1) >= 0.5); };

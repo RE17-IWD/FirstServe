@@ -263,14 +263,17 @@
     }
     // Is this actually a serve? Without this, standing still, waving, stretching or a forehand
     // would still get a score and tips. A serve needs all of:
-    //  - the toss hand lifted to at least shoulder height before contact,
+    //  - the toss hand lifted to at least the middle of the chest before contact (beginners
+    //    often release a low toss around chest height; on THETIS a shoulder-height rule turned
+    //    away 46 real beginner serves, and the speed and racket-hand rules still reject
+    //    non-serves),
     //  - the racket hand above the head before or around contact,
     //  - a fast racket hand (a real swing, not a slow reach),
     //  - the racket hand coming back down after contact (unless the clip ends first).
     const NOT_SERVE = { ok: false, reason: 'no-serve', message: "We couldn't find a serve in this clip. Film one full serve, from the toss to the follow-through, with the whole body in the picture." };
     const near = (lo, hi, fn) => { for (let i = Math.max(0, lo); i <= Math.min(n - 1, hi); i++) if (fn(i)) return true; return false; };
     const sc = {};
-    sc.tossUp = near(contact - idx(1.5), contact, (i) => P(i, S.tWr).y < P(i, S.tSh).y);
+    sc.tossUp = near(contact - idx(1.5), contact, (i) => P(i, S.tWr).y < P(i, S.tSh).y + 0.5 * (hipY(i) - P(i, S.tSh).y));
     // Motion blur often hides the racket hand at contact. When the model never saw it there,
     // we can't check its height, so we don't hold that against the clip (reach is skipped below).
     const seenWr = (i) => { const f = rawFrames[i]; return !!(f && f.lm && f.lm[S.hWr] && (f.lm[S.hWr].v ?? 1) >= 0.5); };
