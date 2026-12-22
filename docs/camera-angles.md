@@ -20,7 +20,7 @@ Heights look the same from every side. Whether an elbow is bent does not: seen e
 ## How the app finds the camera
 
 1. The shoulder and hip lines in MediaPipe's 3D points during the toss, when a server stands side-on to the net.
-2. How far the racket hand crosses the picture. This catches players who stand facing the net.
+2. How far the racket hand crosses the picture between trophy and finish. This catches players who stand facing the net.
 
 ## Tests
 
@@ -28,9 +28,9 @@ Heights look the same from every side. Whether an elbow is bent does not: seen e
 
 | Overall score, lowest to highest over 12 positions | Before this change (PR 4) | After |
 |---|---|---|
-| Advanced | 85 to 100 | 91 to 100 |
-| Intermediate | 55 to 98 | 56 to 83 |
-| Beginner | 32 to 79 | 30 to 45 |
+| Advanced | 88 to 100 | 91 to 100 |
+| Intermediate | 54 to 100 | 56 to 83 |
+| Beginner | 33 to 78 | 30 to 43 |
 
 After the change, 2 of the 36 clips get no overall score (too little visible), and 2 are refused before and after, because the model loses or mixes up the arms mid-swing.
 
@@ -40,10 +40,10 @@ Average error against the true angle: front knee read from the picture 17 degree
 
 | | PR 4 | After |
 |---|---|---|
-| Beginners vs experts | 55 vs 73 | 55 vs 76 |
-| AUC per player [95% CI] | 0.82 [0.69, 0.91] | 0.81 [0.68, 0.91] |
+| Beginners vs experts | 55 vs 74 | 55 vs 76 |
+| AUC per player [95% CI] | 0.82 [0.70, 0.92] | 0.80 [0.68, 0.91] |
 
-Ranking is unchanged within the uncertainty. The wider gap partly comes from leaving out clips with too little visible.
+Ranking is unchanged within the uncertainty. The slightly wider gap partly comes from leaving out clips with too little visible.
 
 **Web clips.** The camera position was checked by eye. At least one clip is wrong: a player filmed from behind is called "from the side" because the model mixed up left and right.
 

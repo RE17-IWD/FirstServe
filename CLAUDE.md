@@ -42,7 +42,7 @@ Build: `npm run build`. Test: `npm test` (Node built-in runner, no installs). Ru
   - Leg drive: hip rise 3% → 11% of H (our estimate for kids).
   - Follow-through: racket hand finishes at or below the hips.
 - **Feedback:** up to two fixes, ordered toss → knees → reach → trophy → legs → finish. Trophy and finish count half in the overall score. Evidence for every cutoff, tip and drill: `docs/coaching-evidence.md`. Update it when you change one.
-- **Samples** (synthetic, posed from published kinematics): advanced 100, intermediate 76, beginner 31.
+- **Samples** (synthetic, posed from published kinematics): advanced 100, intermediate 75, beginner 29.
 
 ## Your tasks, in order
 1. **Set up the repo.**

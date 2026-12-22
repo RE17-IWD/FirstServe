@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const FS = require('../src/engine.js');
 
 const KEYS = ['advanced', 'intermediate', 'beginner'];
-// Overall score bands for the synthetic samples. Current values: 100 / 76 / 31.
+// Overall score bands for the synthetic samples. Current values: 100 / 75 / 29.
 // (98 / 63 / 24 before the December 2026 evidence review moved the targets; docs/coaching-evidence.md.)
 const BANDS = { advanced: [90, 100], intermediate: [62, 85], beginner: [15, 42] };
 

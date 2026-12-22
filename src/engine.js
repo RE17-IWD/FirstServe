@@ -182,7 +182,7 @@
   // is about the shoulders at the trophy; endOn is about arms swinging toward the net, which
   // then point into the picture and hide how bent they are.
   const END_ON = 0.71;       // more than 45 degrees away from side-on
-  const SWING_ACROSS = 0.36; // body heights the racket hand crosses the picture, drop to finish
+  const SWING_ACROSS = 0.36; // body heights the racket hand crosses the picture, trophy to finish
   const VIEW_LABEL = { side: 'Filmed from the side', behind: 'Filmed from behind', front: 'Filmed from the net side', end: 'Filmed from behind or the net side' };
   function cameraView(rawFrames, frames, lo, hi, hand, H, swingX) {
     let sx = 0, sz = 0, n = 0;
@@ -439,7 +439,7 @@
     const facing = tsh.x > hsh.x ? 1 : -1;                                   // +1: hitting toward image right
 
     // ---- camera angle, read while the player is still side-on to the net
-    const swingXs = frames.slice(phases[3].i, phases[5].i + 1).map((f) => f.lm[S.hWr].x);
+    const swingXs = frames.slice(trophy, phases[5].i + 1).map((f) => f.lm[S.hWr].x);
     m.swingX = (Math.max(...swingXs) - Math.min(...swingXs)) / H;
     const view = cameraView(rawFrames, frames, phases[0].i, Math.max(phases[0].i + 5, trophy - idx(0.1)), hand, H, m.swingX);
     m.endOn = view.endOn;
@@ -482,7 +482,9 @@
         // elevation about 57-88° in the studies), not level with the shoulder joint. With a 25° tilt
         // that puts the elbow 0.08-0.13 body heights below the shoulder, so asking for a level elbow
         // marked good poses down. A hanging arm is about -0.18.
-        score: Math.round(0.4 * ramp(m.trophyElbowHeight, -0.18, -0.11) + 0.25 * (100 - ramp(Math.abs(m.trophyElbowAngle - 95), 25, 65)) + 0.35 * ramp(m.shoulderTilt, 5, 22)),
+        // The elbow's bend is not scored: the racket arm is often still on its way up at the deepest
+        // knee bend, and on THETIS that part marked experts below beginners (AUC 0.28).
+        score: Math.round(0.5 * ramp(m.trophyElbowHeight, -0.18, -0.11) + 0.5 * ramp(m.shoulderTilt, 5, 22)),
         detail: `Elbow ${m.trophyElbowHeight >= -0.12 ? 'up' : 'hanging low'} · shoulders tilted ${Math.round(m.shoulderTilt)}°`,
         pro: 'Pros and trained kids: body tilted about 25° to 30°, elbow in line with the shoulders',
         tip: 'Tip your shoulders so the tossing side is higher. Keep your hitting elbow in line with them, so your shoulders and elbow make one long ramp.',
@@ -577,6 +579,10 @@
     // How far the hips drop is good evidence of the knee bend by itself, so this still counts in full.
     const kneeHidden = !legsHidden && legAll > 0 && frontSeen / legAll < 0.6;
     if (kneeHidden) rescore('knees', (g) => !/knee/i.test(g.label), `Hips dropped ${pct(Math.max(0, m.hipDrop))}% of your height · front knee hidden from this angle`, false);
+    // If the whole player is missing around contact, the top of the jump is missing too.
+    let gone = 0, around = 0;
+    for (let i = Math.max(0, contact - idx(0.1)); i <= Math.min(n - 1, contact + idx(0.1)); i++) { around++; if (!(rawFrames[i] && rawFrames[i].lm)) gone++; }
+    if (gone > around / 2) skip('legs', "We lost sight of you at contact, so this one was skipped", 'blur');
     if (contactHidden) skip('reach', 'Your racket hand was a blur at contact, so this one was skipped', 'blur');
 
     // Follow-through. From behind, the body hides the racket hand as it swings across the front.
@@ -598,7 +604,7 @@
     }
     const scored = checks.filter((c) => c.score != null);
 
-    // Trophy and follow-through don't separate beginners from experts on THETIS (AUC 0.50 and 0.43,
+    // Trophy and follow-through don't separate beginners from experts on THETIS clearly (AUC 0.60 and 0.43,
     // docs/coaching-evidence.md), so they count half until side-on clips show they work.
     const WEIGHT = { trophy: 0.5, finish: 0.5 };
     // A partly visible check counts for half of its usual weight: the part that is left (say, how upright the
